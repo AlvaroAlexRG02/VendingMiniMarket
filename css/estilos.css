@@ -2916,7 +2916,16 @@ body.pagina-app {
     .grilla-dos-columnas {
         grid-template-columns: 1fr;
     }
+}
 
+/*
+ * El grupo de fecha del Dashboard (input + atajos "Hoy"/"Ayer") no cabe en
+ * una sola línea junto al selector de tienda en anchos de portátil comunes
+ * (p. ej. 1366px), y al no poder encogerse ni envolver generaba una barra
+ * de desplazamiento horizontal en toda la pantalla. Se adelanta el punto
+ * de quiebre para que envuelva antes de llegar a ese rango.
+ */
+@media (max-width: 1440px) {
     .acciones-dashboard {
         width: 100%;
         flex-wrap: wrap;
@@ -2925,6 +2934,10 @@ body.pagina-app {
 
     .selector-dashboard {
         flex: 1 1 200px;
+    }
+
+    .fecha-dashboard-grupo {
+        flex-wrap: wrap;
     }
 }
 
@@ -3743,6 +3756,19 @@ body.pagina-app {
 /* Selector múltiple (p. ej. proveedores de los reportes) */
 .selector-multiple {
     position: relative;
+}
+
+/* Ocupa el mismo espacio que el <summary> real mientras se cargan los catálogos. */
+.selector-multiple-placeholder {
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+    padding: 10px 14px;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-sm);
+    background: #f8fafc;
+    color: var(--texto-secundario);
+    font-size: 14px;
 }
 
 .selector-multiple summary {

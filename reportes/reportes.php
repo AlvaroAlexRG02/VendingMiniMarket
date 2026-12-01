@@ -29,6 +29,27 @@ header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 header("Pragma: no-cache");
 header("Expires: 0");
 
+/*
+ * Filtros visibles por tipo de reporte (debe reflejar el objeto REPORTES
+ * de js/reportes.js). Se usa solo para que el primer render ya muestre los
+ * filtros correctos: evita el parpadeo de campos que no aplican (p. ej.
+ * "Día a cerrar" en Ventas) mientras el script termina de cargar los
+ * catálogos y ajusta la visibilidad real.
+ */
+$filtrosPorReporte = [
+    "ventas"     => ["tienda", "periodo", "proveedor", "productos"],
+    "utilidad"   => ["tienda", "periodo", "proveedor", "productos"],
+    "inventario" => ["tienda", "proveedor", "productos", "estado"],
+    "rotacion"   => ["tienda", "periodo", "proveedor", "productos"],
+    "cierre"     => ["tienda", "dia"],
+];
+
+$reporteSolicitado = (string)($_GET["reporte"] ?? "");
+if (!isset($filtrosPorReporte[$reporteSolicitado]) || ($reporteSolicitado === "utilidad" && !esAdministradorOGerente())) {
+    $reporteSolicitado = "ventas";
+}
+$filtrosActivos = $filtrosPorReporte[$reporteSolicitado];
+
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -109,29 +130,29 @@ header("Expires: 0");
 
             <nav class="pestanas-reportes" role="tablist" aria-label="Tipo de reporte">
 
-                <button type="button" class="pestana-reporte activa" role="tab" aria-selected="true" data-reporte="ventas">
+                <button type="button" class="pestana-reporte<?= $reporteSolicitado === "ventas" ? " activa" : "" ?>" role="tab" aria-selected="<?= $reporteSolicitado === "ventas" ? "true" : "false" ?>" data-reporte="ventas">
                     <i class="fa-solid fa-cash-register"></i>
                     <span>Ventas</span>
                 </button>
 
                 <?php if (esAdministradorOGerente()): ?>
-                    <button type="button" class="pestana-reporte" role="tab" aria-selected="false" data-reporte="utilidad">
+                    <button type="button" class="pestana-reporte<?= $reporteSolicitado === "utilidad" ? " activa" : "" ?>" role="tab" aria-selected="<?= $reporteSolicitado === "utilidad" ? "true" : "false" ?>" data-reporte="utilidad">
                         <i class="fa-solid fa-sack-dollar"></i>
                         <span>Utilidad</span>
                     </button>
                 <?php endif; ?>
 
-                <button type="button" class="pestana-reporte" role="tab" aria-selected="false" data-reporte="inventario">
+                <button type="button" class="pestana-reporte<?= $reporteSolicitado === "inventario" ? " activa" : "" ?>" role="tab" aria-selected="<?= $reporteSolicitado === "inventario" ? "true" : "false" ?>" data-reporte="inventario">
                     <i class="fa-solid fa-boxes-stacked"></i>
                     <span>Inventario</span>
                 </button>
 
-                <button type="button" class="pestana-reporte" role="tab" aria-selected="false" data-reporte="rotacion">
+                <button type="button" class="pestana-reporte<?= $reporteSolicitado === "rotacion" ? " activa" : "" ?>" role="tab" aria-selected="<?= $reporteSolicitado === "rotacion" ? "true" : "false" ?>" data-reporte="rotacion">
                     <i class="fa-solid fa-arrows-rotate"></i>
                     <span>Rotación y pérdidas</span>
                 </button>
 
-                <button type="button" class="pestana-reporte" role="tab" aria-selected="false" data-reporte="cierre">
+                <button type="button" class="pestana-reporte<?= $reporteSolicitado === "cierre" ? " activa" : "" ?>" role="tab" aria-selected="<?= $reporteSolicitado === "cierre" ? "true" : "false" ?>" data-reporte="cierre">
                     <i class="fa-solid fa-lock"></i>
                     <span>Cierre diario</span>
                 </button>
@@ -160,7 +181,7 @@ header("Expires: 0");
 
                 <form id="formularioReporte">
 
-                    <div class="atajos-periodo-reporte" data-filtro="periodo">
+                    <div class="atajos-periodo-reporte" data-filtro="periodo"<?= in_array("periodo", $filtrosActivos, true) ? "" : " hidden" ?>>
                         <span>Periodo rápido</span>
                         <button type="button" class="atajo-periodo" data-atajo="hoy">Hoy</button>
                         <button type="button" class="atajo-periodo" data-atajo="7dias">Últimos 7 días</button>
@@ -170,37 +191,51 @@ header("Expires: 0");
 
                     <div class="cuadricula-filtros-reportes">
 
-                        <div class="grupo-formulario" data-filtro="tienda">
+                        <div class="grupo-formulario" data-filtro="tienda"<?= in_array("tienda", $filtrosActivos, true) ? "" : " hidden" ?>>
                             <label id="etiquetaTiendaReporte">Tienda</label>
-                            <div id="tiendaReporte" class="selector-multiple" aria-labelledby="etiquetaTiendaReporte"></div>
+                            <div id="tiendaReporte" class="selector-multiple" aria-labelledby="etiquetaTiendaReporte">
+                                <span class="selector-multiple-placeholder">Cargando…</span>
+                            </div>
                         </div>
 
-                        <div class="grupo-formulario" data-filtro="periodo">
+                        <div class="grupo-formulario" data-filtro="periodo"<?= in_array("periodo", $filtrosActivos, true) ? "" : " hidden" ?>>
                             <label for="fechaInicioReporte">Fecha inicial</label>
                             <input type="date" id="fechaInicioReporte" name="fechaInicioReporte" required>
                         </div>
 
-                        <div class="grupo-formulario" data-filtro="periodo">
+                        <div class="grupo-formulario" data-filtro="periodo"<?= in_array("periodo", $filtrosActivos, true) ? "" : " hidden" ?>>
                             <label for="fechaFinReporte">Fecha final</label>
                             <input type="date" id="fechaFinReporte" name="fechaFinReporte" required>
                         </div>
 
-                        <div class="grupo-formulario" data-filtro="dia">
+                        <!--
+                            Visibilidad calculada en PHP ($filtrosActivos, arriba) para
+                            que coincida con js/reportes.js (REPORTES[tipo].filtros) desde
+                            el primer render. Evita que se vean filtros de otro reporte
+                            (p. ej. "Día a cerrar" en Ventas) mientras el script termina
+                            de cargar los catálogos y ajusta la visibilidad real.
+                        -->
+                        <div class="grupo-formulario" data-filtro="dia"<?= in_array("dia", $filtrosActivos, true) ? "" : " hidden" ?>>
                             <label for="fechaCierreReporte">Día a cerrar</label>
                             <input type="date" id="fechaCierreReporte" name="fechaCierreReporte">
                         </div>
 
-                        <div class="grupo-formulario" data-filtro="proveedor">
+                        <div class="grupo-formulario" data-filtro="proveedor"<?= in_array("proveedor", $filtrosActivos, true) ? "" : " hidden" ?>>
                             <label id="etiquetaProveedorReporte">Proveedor</label>
-                            <div id="proveedorReporte" class="selector-multiple" aria-labelledby="etiquetaProveedorReporte"></div>
+                            <div id="proveedorReporte" class="selector-multiple" aria-labelledby="etiquetaProveedorReporte">
+                                <span class="selector-multiple-placeholder">Cargando…</span>
+                            </div>
                         </div>
 
-                        <div class="grupo-formulario" data-filtro="productos">
+                        <div class="grupo-formulario" data-filtro="productos"<?= in_array("productos", $filtrosActivos, true) ? "" : " hidden" ?>>
                             <label id="etiquetaProductosReporte">Productos del proveedor</label>
-                            <div id="productosReporte" class="selector-multiple" aria-labelledby="etiquetaProductosReporte"></div>
+                            <div id="productosReporte" class="selector-multiple" aria-labelledby="etiquetaProductosReporte">
+                                <span class="selector-multiple-placeholder">Cargando…</span>
+                            </div>
                         </div>
 
-                        <div class="grupo-formulario" data-filtro="estado">
+                        <!-- Visibilidad calculada en PHP: ver nota del filtro "dia" arriba. -->
+                        <div class="grupo-formulario" data-filtro="estado"<?= in_array("estado", $filtrosActivos, true) ? "" : " hidden" ?>>
                             <label for="estadoReporte">Estado del stock</label>
                             <select id="estadoReporte" name="estadoReporte">
                                 <option value="">Todos</option>

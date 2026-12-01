@@ -4399,6 +4399,24 @@ function actualizarContadoresNotificacionVending(alertas) {
     });
 }
 
+/*
+ * El contador no se actualiza solo: si el usuario deja una pestaña abierta
+ * y cambia a otra, o navega con el botón "Atrás/Adelante" del navegador
+ * (bfcache), puede quedar mostrando un número viejo aunque las alertas
+ * reales ya cambiaron. Se refresca al volver a ver la pestaña.
+ */
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    invalidarAlertasInventarioVending();
+    actualizarContadoresNotificacionVending();
+});
+
+window.addEventListener("pageshow", (evento) => {
+    if (!evento.persisted) return;
+    invalidarAlertasInventarioVending();
+    actualizarContadoresNotificacionVending();
+});
+
 
 /*=========================================================
   MÓDULOS FINALES: USUARIOS, ALERTAS, REPORTES, COMPRAS,

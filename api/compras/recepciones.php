@@ -9,16 +9,14 @@
  * infraestructura de inventario que ya existía sin usarse
  * (movimiento_inventario, detalle_movimiento, existencia).
  *
- *   registrar_recepcion  -> crea movimiento_inventario
- *                           (tipo ENTRADA) + detalle_movimiento.
- *                           Si quien registra es Encargado o
- *                           Administrador, se confirma de una vez.
- *   confirmar_recepcion  -> aplica la recepción: actualiza
- *                           existencia, pedido_detalle.cantidad_recibida
- *                           y recalcula pedido.estado.
- *   listar_recepciones_pendientes -> movimientos ENTRADA en
- *                           estado PENDIENTE que un Encargado o
- *                           Administrador debe confirmar.
+ *   registrar_recepcion  -> crea movimiento_inventario (tipo ENTRADA)
+ *                           + detalle_movimiento, y la confirma de una
+ *                           vez: actualiza existencia,
+ *                           pedido_detalle.cantidad_recibida y
+ *                           recalcula pedido.estado. Quien reciba la
+ *                           mercadería (cualquier rol habilitado) la
+ *                           confirma al registrarla; no hay un paso
+ *                           manual aparte de validación.
  *   listar_recepciones_pedido -> historial de recepciones de
  *                           un pedido puntual.
  *
@@ -77,18 +75,6 @@ function exigirPuedeRegistrarRecepcion(): array
 
     if (!esAdministrador() && !esGerenteGeneral() && !esEncargado() && !esDependiente()) {
         respuesta(false, null, 'No tiene permisos para registrar recepciones.', 403);
-    }
-
-    return $usuario;
-}
-
-/** HU-32: Encargado, Gerente General o Administrador finalizan (confirman) una recepción. */
-function exigirPuedeConfirmarRecepcion(): array
-{
-    $usuario = exigirSesion();
-
-    if (!esAdministrador() && !esGerenteGeneral() && !esEncargado()) {
-        respuesta(false, null, 'No tiene permisos para confirmar recepciones.', 403);
     }
 
     return $usuario;
@@ -195,26 +181,6 @@ function obtenerPedidoParaRecepcion(int $idPedido, bool $bloquear = false): arra
 function pedidoRequiereAprobacion(array $pedido): bool
 {
     return in_array($pedido['requiere_aprobacion'], [true, 1, '1', 't', 'true'], true);
-}
-
-/** Cantidades de recepciones PENDIENTES todavía no confirmadas. */
-function cantidadesReservadasPedido(int $idPedido): array
-{
-    $st = db()->prepare("
-        SELECT dm.id_producto, SUM(dm.cantidad) AS reservada
-        FROM movimiento_inventario m
-        JOIN detalle_movimiento dm ON dm.id_movimiento = m.id_movimiento
-        WHERE m.id_pedido = :pedido
-          AND m.tipo_movimiento = 'ENTRADA'
-          AND m.estado = 'PENDIENTE'
-        GROUP BY dm.id_producto
-    ");
-    $st->execute([':pedido' => $idPedido]);
-    $reservadas = [];
-    foreach ($st->fetchAll() as $fila) {
-        $reservadas[(int)$fila['id_producto']] = (int)$fila['reservada'];
-    }
-    return $reservadas;
 }
 
 /** Cantidades solicitadas/recibidas por producto de un pedido, indexadas por id_producto. */
@@ -324,21 +290,16 @@ function accionRegistrarRecepcion(array $in): void
     $pedido = obtenerPedidoParaRecepcion($idPedido);
     exigirOperarEnUbicacion(db(), (int)$pedido['id_tienda']);
 
-
-    // Cualquier rol que reciba la mercadería la confirma al registrarla (el pedido ya fue aprobado).
-    $autoConfirmar = true;
-
     $resultado = enTransaccion(function () use (
         $in,
         $idPedido,
         $usuario,
-        $observaciones,
-        $autoConfirmar
+        $observaciones
     ) {
         $pdo = db();
 
         // Bloqueo por pedido: impide dos recepciones simultáneas que
-        // reserven o confirmen las mismas unidades.
+        // confirmen las mismas unidades.
         $pedido = obtenerPedidoParaRecepcion($idPedido, true);
         if (in_array($pedido['estado'], ESTADOS_PEDIDO_FINALES_RECEPCION, true)) {
             throw new DomainException('Este pedido ya está cerrado y no admite más recepciones.');
@@ -351,9 +312,10 @@ function accionRegistrarRecepcion(array $in): void
         }
 
         $detallePendiente = pedidoDetallePendiente($idPedido);
-        $reservadas = cantidadesReservadasPedido($idPedido);
-        $items = leerItemsRecepcion($in, $detallePendiente, $reservadas);
+        $items = leerItemsRecepcion($in, $detallePendiente);
 
+        // Quien recibe la mercadería la confirma al registrarla: el pedido ya
+        // fue aprobado y no existe un paso manual aparte de validación.
         $st = $pdo->prepare("
             INSERT INTO movimiento_inventario
                 (id_usuario, id_ubicacion_destino, id_pedido, tipo_movimiento,
@@ -361,21 +323,16 @@ function accionRegistrarRecepcion(array $in): void
                  fecha_confirmacion, fecha_autorizacion)
             VALUES
                 (:id_usuario, :id_ubicacion, :id_pedido, 'ENTRADA',
-                 'Recepción de pedido', :observaciones, :estado, :id_usuario_autoriza,
-                  CASE WHEN :estado2 = 'CONFIRMADO' THEN NOW() ELSE NULL END,
-                  CASE WHEN :estado3 = 'CONFIRMADO' THEN NOW() ELSE NULL END)
+                 'Recepción de pedido', :observaciones, 'CONFIRMADO', :id_usuario_autoriza,
+                 NOW(), NOW())
             RETURNING id_movimiento
         ");
-        $estado = $autoConfirmar ? 'CONFIRMADO' : 'PENDIENTE';
         $st->execute([
             ':id_usuario'          => $usuario['id_usuario'],
             ':id_ubicacion'        => $pedido['id_ubicacion'],
             ':id_pedido'           => $idPedido,
             ':observaciones'       => $observaciones !== '' ? $observaciones : null,
-            ':estado'              => $estado,
-            ':id_usuario_autoriza' => $autoConfirmar ? $usuario['id_usuario'] : null,
-            ':estado2'             => $estado,
-            ':estado3'             => $estado,
+            ':id_usuario_autoriza' => $usuario['id_usuario'],
         ]);
         $idMovimiento = (int)$st->fetchColumn();
 
@@ -391,26 +348,16 @@ function accionRegistrarRecepcion(array $in): void
             ]);
         }
 
-        if ($autoConfirmar) {
-            aplicarRecepcion($idMovimiento, (int)$usuario['id_usuario']);
-        }
+        aplicarRecepcion($idMovimiento, (int)$usuario['id_usuario']);
         auditar('PEDIDO', 'REGISTRAR_RECEPCION', null, [
             'id_pedido' => $idPedido,
             'id_movimiento' => $idMovimiento,
             'items' => $items,
-            'confirmado' => $autoConfirmar,
         ]);
-        return ['id_movimiento' => $idMovimiento, 'confirmado' => $autoConfirmar];
+        return ['id_movimiento' => $idMovimiento];
     }, 'No se pudo registrar la recepción.');
 
-    respuesta(
-        true,
-        $resultado,
-        $autoConfirmar
-            ? 'Recepción registrada y confirmada correctamente.'
-            : 'Recepción registrada. Debe confirmarla un Encargado o Administrador.',
-        201
-    );
+    respuesta(true, $resultado, 'Recepción registrada y confirmada correctamente.', 201);
 }
 
 
@@ -515,189 +462,10 @@ function aplicarRecepcion(int $idMovimiento, int $idUsuarioAutoriza): void
     ")->execute([':usuario' => $idUsuarioAutoriza, ':id' => $idMovimiento]);
 }
 
-function accionConfirmarRecepcion(array $in): void
-{
-    $usuario = exigirPuedeConfirmarRecepcion();
-    exigirPost();
-
-    $idMovimiento = (int)($in['id_movimiento'] ?? 0);
-    if ($idMovimiento <= 0) respuesta(false, null, 'Movimiento inválido.', 400);
-
-    // Primera lectura para verificar permisos sin mantener una transacción.
-    $st = db()->prepare("
-        SELECT m.id_movimiento, m.estado, m.tipo_movimiento,
-               m.id_pedido, ubi.id_tienda
-        FROM movimiento_inventario m
-        JOIN ubicacion_inventario ubi ON ubi.id_ubicacion = m.id_ubicacion_destino
-        WHERE m.id_movimiento = :id
-    ");
-    $st->execute([':id' => $idMovimiento]);
-    $movimiento = $st->fetch();
-
-    if (
-        !$movimiento || $movimiento['tipo_movimiento'] !== 'ENTRADA'
-        || !$movimiento['id_pedido'] || $movimiento['estado'] !== 'PENDIENTE'
-    ) {
-        respuesta(false, null, 'La recepción no existe o ya fue confirmada.', 409);
-    }
-    exigirOperarEnUbicacion(db(), (int)$movimiento['id_tienda']);
-
-    enTransaccion(function () use ($idMovimiento, $usuario, $movimiento) {
-        $pdo = db();
-        $idPedido = (int)$movimiento['id_pedido'];
-
-        // Siempre pedido primero, movimiento después: mismo orden de
-        // bloqueos que el registro para evitar carreras y duplicados.
-        $pedido = obtenerPedidoParaRecepcion($idPedido, true);
-        if (
-            pedidoRequiereAprobacion($pedido)
-            || !in_array($pedido['estado'], ['PENDIENTE', 'EN_CAMINO', 'PARCIAL'], true)
-        ) {
-            throw new DomainException('El pedido no está habilitado para confirmar recepciones.');
-        }
-
-        $st = $pdo->prepare("
-            SELECT estado, id_pedido, tipo_movimiento
-            FROM movimiento_inventario
-            WHERE id_movimiento = :id FOR UPDATE
-        ");
-        $st->execute([':id' => $idMovimiento]);
-        $actual = $st->fetch();
-        if (
-            !$actual || $actual['estado'] !== 'PENDIENTE'
-            || $actual['tipo_movimiento'] !== 'ENTRADA'
-            || (int)$actual['id_pedido'] !== $idPedido
-        ) {
-            throw new DomainException('La recepción ya fue confirmada o cambió de estado.');
-        }
-
-        // Antes de aplicar, verificar otra vez las unidades aún pendientes.
-        $detalles = pedidoDetallePendiente($idPedido);
-        $items = $pdo->prepare("
-            SELECT id_producto, SUM(cantidad) AS cantidad
-            FROM detalle_movimiento
-            WHERE id_movimiento = :id GROUP BY id_producto
-        ");
-        $items->execute([':id' => $idMovimiento]);
-        foreach ($items->fetchAll() as $item) {
-            $idProducto = (int)$item['id_producto'];
-            $pendiente = isset($detalles[$idProducto])
-                ? $detalles[$idProducto]['cantidad_solicitada']
-                - $detalles[$idProducto]['cantidad_recibida']
-                : 0;
-            if ((int)$item['cantidad'] > $pendiente) {
-                throw new DomainException('Una recepción supera las unidades disponibles del pedido.');
-            }
-        }
-
-        aplicarRecepcion($idMovimiento, (int)$usuario['id_usuario']);
-        auditar('PEDIDO', 'CONFIRMAR_RECEPCION', null, [
-            'id_pedido' => $idPedido,
-            'id_movimiento' => $idMovimiento,
-        ]);
-    }, 'No se pudo confirmar la recepción.');
-
-    respuesta(true, null, 'Recepción confirmada correctamente.');
-}
-
 
 /* ==========================================================
    CONSULTAS
 ========================================================== */
-
-/** Detalle de una recepción puntual (para revisarla antes de confirmarla). */
-function accionObtenerRecepcion(array $in): void
-{
-    exigirPuedeConfirmarRecepcion();
-
-    $idMovimiento = (int)($_GET['id_movimiento'] ?? $in['id_movimiento'] ?? 0);
-
-    if ($idMovimiento <= 0) {
-        respuesta(false, null, 'Recepción inválida.', 400);
-    }
-
-    $st = db()->prepare("
-        SELECT
-            m.id_movimiento, m.estado, m.fecha_movimiento, m.observaciones, m.id_pedido,
-            'PED-' || LPAD(m.id_pedido::text, 6, '0') AS numero_pedido,
-            u.nombre AS registrado_por_nombre, u.apellido AS registrado_por_apellido,
-            prov.nombre AS proveedor_nombre, ubi.nombre AS ubicacion_nombre, ubi.id_tienda
-        FROM movimiento_inventario m
-        JOIN usuario u ON u.id_usuario = m.id_usuario
-        JOIN ubicacion_inventario ubi ON ubi.id_ubicacion = m.id_ubicacion_destino
-        JOIN pedido ped ON ped.id_pedido = m.id_pedido
-        JOIN proveedor prov ON prov.id_proveedor = ped.id_proveedor
-        WHERE m.id_movimiento = :id AND m.tipo_movimiento = 'ENTRADA'
-    ");
-    $st->execute([':id' => $idMovimiento]);
-    $movimiento = $st->fetch();
-
-    if (!$movimiento) {
-        respuesta(false, null, 'La recepción no existe.', 404);
-    }
-
-    exigirOperarEnUbicacion(db(), (int)$movimiento['id_tienda']);
-
-    $detalle = db()->prepare("
-        SELECT dm.id_producto, p.nombre, dm.cantidad
-        FROM detalle_movimiento dm
-        JOIN producto p ON p.id_producto = dm.id_producto
-        WHERE dm.id_movimiento = :id
-        ORDER BY p.nombre
-    ");
-    $detalle->execute([':id' => $idMovimiento]);
-    $movimiento['detalle'] = $detalle->fetchAll();
-
-    respuesta(true, $movimiento);
-}
-
-function accionListarRecepcionesPendientes(array $in): void
-{
-    $usuario = exigirPuedeConfirmarRecepcion();
-    $idRol   = (int)($usuario['id_rol'] ?? 0);
-
-    $where  = ["m.tipo_movimiento = 'ENTRADA'", "m.estado = 'PENDIENTE'", "m.id_pedido IS NOT NULL"];
-    $params = [];
-
-    if (!in_array($idRol, [1, 2], true)) {
-        $asignadas = array_column(ubicacionesAsignadas(db(), (int)$usuario['id_usuario']), 'id_tienda');
-
-        if (!$asignadas) {
-            respuesta(true, []);
-        }
-
-        $marcas = [];
-        foreach ($asignadas as $i => $idTienda) {
-            $clave = ":tienda$i";
-            $marcas[] = $clave;
-            $params[$clave] = $idTienda;
-        }
-        $where[] = 'ubi.id_tienda IN (' . implode(',', $marcas) . ')';
-    }
-
-    $sql = "
-        SELECT
-            m.id_movimiento, m.id_pedido,
-            'PED-' || LPAD(m.id_pedido::text, 6, '0') AS numero_pedido,
-            m.fecha_movimiento, m.observaciones,
-            u.nombre AS registrado_por_nombre, u.apellido AS registrado_por_apellido,
-            prov.nombre AS proveedor_nombre, ubi.nombre AS ubicacion_nombre,
-            (SELECT COUNT(*) FROM detalle_movimiento dm WHERE dm.id_movimiento = m.id_movimiento) AS total_productos,
-            (SELECT COALESCE(SUM(dm.cantidad), 0) FROM detalle_movimiento dm WHERE dm.id_movimiento = m.id_movimiento) AS total_unidades
-        FROM movimiento_inventario m
-        JOIN usuario u ON u.id_usuario = m.id_usuario
-        JOIN ubicacion_inventario ubi ON ubi.id_ubicacion = m.id_ubicacion_destino
-        JOIN pedido ped ON ped.id_pedido = m.id_pedido
-        JOIN proveedor prov ON prov.id_proveedor = ped.id_proveedor
-        WHERE " . implode(' AND ', $where) . "
-        ORDER BY m.fecha_movimiento, m.id_movimiento
-    ";
-
-    $st = db()->prepare($sql);
-    $st->execute($params);
-
-    respuesta(true, $st->fetchAll());
-}
 
 function accionListarRecepcionesPedido(array $in): void
 {
@@ -758,11 +526,8 @@ $entrada = leerEntrada();
 $accion  = (string)($_GET['accion'] ?? $entrada['accion'] ?? '');
 
 $acciones = [
-    'registrar_recepcion'            => 'accionRegistrarRecepcion',
-    'confirmar_recepcion'            => 'accionConfirmarRecepcion',
-    'listar_recepciones_pendientes'  => 'accionListarRecepcionesPendientes',
-    'listar_recepciones_pedido'      => 'accionListarRecepcionesPedido',
-    'obtener_recepcion'              => 'accionObtenerRecepcion',
+    'registrar_recepcion'       => 'accionRegistrarRecepcion',
+    'listar_recepciones_pedido' => 'accionListarRecepcionesPedido',
 ];
 
 try {

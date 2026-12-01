@@ -32,9 +32,7 @@
     let pedidos = [];
     let paginadorPedidos = null;
     let paginadorPorAprobar = null;
-    let paginadorRecepciones = null;
     let porAprobarActuales = [];
-    let recepcionesActuales = [];
     let proveedores = [];
     let ubicaciones = [];
     let productosProveedorActual = [];
@@ -67,21 +65,12 @@
             unidad: 'pedidos',
             alCambiar: renderPedidosPorAprobar
         });
-        paginadorRecepciones = Paginador.crear({
-            despuesDe: '#contenedorRecepcionesPendientes',
-            unidad: 'entregas',
-            alCambiar: renderRecepcionesPendientes
-        });
 
         registrarEventos();
 
         try {
             await Promise.all([cargarProveedores(), cargarUbicaciones()]);
             await cargarPedidos();
-
-            if (puedeActualizarEstado) {
-                await cargarRecepcionesPendientes();
-            }
         } catch (error) {
             mostrarMensaje(error.message, 'error');
         }
@@ -98,13 +87,7 @@
         $('botonCancelarRecepcion')?.addEventListener('click', cerrarModalRecepcion);
         document.querySelector('[data-cerrar-modal-recepcion]')?.addEventListener('click', cerrarModalRecepcion);
         $('formularioRecepcion')?.addEventListener('submit', guardarRecepcion);
-        $('cuerpoTablaRecepcionesPendientes')?.addEventListener('click', manejarClicRecepcionesPendientes);
         $('cuerpoTablaPedidosPorAprobar')?.addEventListener('click', manejarClicTabla);
-
-        $('botonCerrarModalVerRecepcion')?.addEventListener('click', cerrarModalVerRecepcion);
-        $('botonCerrarVerRecepcion')?.addEventListener('click', cerrarModalVerRecepcion);
-        document.querySelector('[data-cerrar-modal-ver-recepcion]')?.addEventListener('click', cerrarModalVerRecepcion);
-        $('botonConfirmarDesdeVerRecepcion')?.addEventListener('click', confirmarDesdeModalVerRecepcion);
 
         $('botonCerrarModalVerPedido')?.addEventListener('click', cerrarModalVerPedido);
         $('botonCerrarVerPedido')?.addEventListener('click', cerrarModalVerPedido);
@@ -669,18 +652,15 @@
             const pendientes = pedido.detalle
                 .map((d) => ({
                     ...d,
-                    pendiente_real: d.cantidad_solicitada - d.cantidad_recibida - (d.cantidad_reservada_pendiente || 0)
+                    pendiente_real: d.cantidad_solicitada - d.cantidad_recibida
                 }))
                 .filter((d) => d.pendiente_real > 0);
 
             if (!pendientes.length) {
-                lista.innerHTML = '<p>Este pedido ya no tiene cantidades pendientes de recibir. Si registraste una recepción, espera a que un Encargado o Administrador la confirme.</p>';
+                lista.innerHTML = '<p>Este pedido ya no tiene cantidades pendientes de recibir.</p>';
             } else {
                 lista.innerHTML = pendientes.map((d) => {
                     const pendiente = d.pendiente_real;
-                    const nota = d.cantidad_reservada_pendiente > 0
-                        ? `<small>${d.cantidad_reservada_pendiente} unidad(es) ya registradas, en espera de confirmación.</small>`
-                        : '';
                     return `
                         <div class="fila-producto-compra" data-producto="${d.id_producto}">
                             <div class="grupo-formulario">
@@ -704,7 +684,6 @@
                                     max="${pendiente}"
                                     value="0"
                                 >
-                                ${nota}
                             </div>
                         </div>
                     `;
@@ -817,131 +796,11 @@
             cerrarModalRecepcion();
             mostrarMensaje(resultado.message, 'exito');
             await cargarPedidos();
-
-            if (puedeActualizarEstado) {
-                await cargarRecepcionesPendientes();
-            }
         } catch (error) {
             $('mensajeFormularioRecepcion').textContent = error.message;
         } finally {
             if (botonGuardar) botonGuardar.disabled = false;
         }
-    }
-
-
-    /*-----------------------------------------------------
-      HU-32 — CONFIRMAR RECEPCIÓN (Encargado/Administrador)
-    -----------------------------------------------------*/
-
-    async function cargarRecepcionesPendientes() {
-        try {
-            const resultado = await apiRecepciones('listar_recepciones_pendientes');
-            recepcionesActuales = resultado.data || [];
-
-            mostrarElemento('panelRecepcionesPendientes', recepcionesActuales.length > 0);
-            renderRecepcionesPendientes();
-        } catch (error) {
-            mostrarMensaje(error.message, 'error');
-        }
-    }
-
-    function renderRecepcionesPendientes() {
-        const visibles = paginadorRecepciones.paginar(recepcionesActuales);
-
-        $('cuerpoTablaRecepcionesPendientes').innerHTML = visibles.map((r) => `
-                <tr>
-                    <td>${r.numero_pedido}</td>
-                    <td>${new Date(r.fecha_movimiento).toLocaleString('es-CR')}</td>
-                    <td>${escaparHTML(r.proveedor_nombre)}</td>
-                    <td>${escaparHTML(r.ubicacion_nombre)}</td>
-                    <td>${r.total_productos} producto(s), ${r.total_unidades} unidad(es)</td>
-                    <td>${escaparHTML(`${r.registrado_por_nombre} ${r.registrado_por_apellido || ''}`.trim())}</td>
-                    <td>
-                        <div class="acciones-tabla">
-                            <button type="button" class="boton-accion accion-ver boton-ver-recepcion" data-movimiento="${r.id_movimiento}" title="Ver recepción" aria-label="Ver recepción del pedido ${r.numero_pedido}">
-                                <i class="fa-solid fa-eye"></i>
-                            </button>
-                            <button type="button" class="boton-accion accion-exito boton-confirmar-recepcion" data-movimiento="${r.id_movimiento}" title="Confirmar recepción" aria-label="Confirmar recepción del pedido ${r.numero_pedido}">
-                                <i class="fa-solid fa-check"></i>
-                            </button>
-                        </div>
-                    </td>
-                </tr>
-            `).join('');
-    }
-
-    async function manejarClicRecepcionesPendientes(evento) {
-        const botonVer = evento.target.closest('button.boton-ver-recepcion');
-        if (botonVer) {
-            await abrirModalVerRecepcion(Number(botonVer.dataset.movimiento));
-            return;
-        }
-
-        const botonConfirmar = evento.target.closest('button.boton-confirmar-recepcion');
-        if (botonConfirmar) {
-            await confirmarRecepcion(Number(botonConfirmar.dataset.movimiento));
-        }
-    }
-
-    async function confirmarRecepcion(idMovimiento) {
-        try {
-            await apiRecepciones('confirmar_recepcion', { id_movimiento: idMovimiento });
-
-            mostrarMensaje('Recepción confirmada correctamente.', 'exito');
-            await cargarPedidos();
-            await cargarRecepcionesPendientes();
-        } catch (error) {
-            mostrarMensaje(error.message, 'error');
-        }
-    }
-
-
-    /*-----------------------------------------------------
-      HU-32 — VER RECEPCIÓN PENDIENTE (antes de confirmar)
-    -----------------------------------------------------*/
-
-    async function abrirModalVerRecepcion(idMovimiento) {
-        try {
-            const resultado = await apiRecepciones('obtener_recepcion', null, { id_movimiento: idMovimiento });
-            const recepcion = resultado.data;
-
-            $('idMovimientoVerRecepcion').value = recepcion.id_movimiento;
-            $('pedidoVerRecepcion').value = recepcion.numero_pedido;
-            $('proveedorVerRecepcion').value = recepcion.proveedor_nombre;
-            $('ubicacionVerRecepcion').value = recepcion.ubicacion_nombre;
-            $('registradoPorVerRecepcion').value = `${recepcion.registrado_por_nombre} ${recepcion.registrado_por_apellido || ''}`.trim();
-            $('fechaVerRecepcion').value = new Date(recepcion.fecha_movimiento).toLocaleString('es-CR');
-            $('observacionesVerRecepcion').value = recepcion.observaciones || 'Sin observaciones.';
-
-            $('listaProductosVerRecepcion').innerHTML = (recepcion.detalle || []).map((item) => `
-                <div class="fila-producto-compra">
-                    <div class="grupo-formulario">
-                        <label>Producto</label>
-                        <input type="text" value="${escaparHTML(item.nombre)}" disabled>
-                    </div>
-                    <div class="grupo-formulario">
-                        <label>Cantidad</label>
-                        <input type="text" value="${item.cantidad}" disabled>
-                    </div>
-                </div>
-            `).join('');
-
-            $('modalVerRecepcion').hidden = false;
-        } catch (error) {
-            mostrarMensaje(error.message, 'error');
-        }
-    }
-
-    function cerrarModalVerRecepcion() {
-        $('modalVerRecepcion').hidden = true;
-    }
-
-    async function confirmarDesdeModalVerRecepcion() {
-        const idMovimiento = Number($('idMovimientoVerRecepcion').value);
-        if (!idMovimiento) return;
-
-        await confirmarRecepcion(idMovimiento);
-        cerrarModalVerRecepcion();
     }
 
 

@@ -122,6 +122,20 @@ $puedeExportarHistorial = esAdministrador() || esGerenteGeneral();
             ></div>
 
             <!-- ==========================================
+                 RELACIÓN PEDIDOS <-> FACTURAS (guía rápida)
+            =========================================== -->
+
+            <div class="flujo-estados-pedido" aria-label="Relación entre pedidos y facturas">
+                <span class="flujo-estados-nota">
+                    Un pedido se aprueba (Encargado, Gerente General o Administrador), llega a la tienda y, una vez
+                    <strong>Recibido</strong> por completo, queda listo para generar su factura desde "Listo para
+                    facturar". Cualquier persona autorizada en la tienda puede crear pedidos y registrar facturas;
+                    el Encargado las envía a revisión, y solo el Gerente General o el Administrador las aprueban,
+                    rechazan o anulan.
+                </span>
+            </div>
+
+            <!-- ==========================================
                  RESUMEN
             =========================================== -->
 

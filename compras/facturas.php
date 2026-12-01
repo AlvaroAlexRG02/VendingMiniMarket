@@ -105,6 +105,32 @@ $puedeAnularFactura = esAdministrador() || esGerenteGeneral();
             ></div>
 
             <!-- ==========================================
+                 FLUJO DE ESTADOS (guía rápida)
+            =========================================== -->
+
+            <div class="flujo-estados-pedido" aria-label="Flujo de una factura">
+                <span class="paso-flujo-pedido">
+                    <i class="fa-solid fa-file-circle-plus"></i>
+                    Pendiente
+                </span>
+                <i class="fa-solid fa-chevron-right flujo-estados-flecha" aria-hidden="true"></i>
+                <span class="paso-flujo-pedido">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    En revisión
+                </span>
+                <i class="fa-solid fa-chevron-right flujo-estados-flecha" aria-hidden="true"></i>
+                <span class="paso-flujo-pedido">
+                    <i class="fa-solid fa-circle-check"></i>
+                    Aprobada / Rechazada
+                </span>
+                <span class="flujo-estados-nota">
+                    Cualquier rol registra la factura de un pedido ya recibido. El Encargado, el Gerente General o el
+                    Administrador la envían a revisión (y pueden corregirla mientras tanto). Solo el Gerente General o
+                    el Administrador la aprueban o la rechazan, y son los únicos que pueden anularla en cualquier momento.
+                </span>
+            </div>
+
+            <!-- ==========================================
                  RESUMEN
             =========================================== -->
 

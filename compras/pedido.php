@@ -123,7 +123,7 @@ $idUsuarioActual = (int)($_SESSION["usuario"]["id_usuario"] ?? 0);
             <div class="flujo-estados-pedido" aria-label="Flujo de un pedido">
                 <span class="paso-flujo-pedido">
                     <i class="fa-solid fa-file-circle-plus"></i>
-                    Pendiente
+                    Pendiente de aprobación
                 </span>
                 <i class="fa-solid fa-chevron-right flujo-estados-flecha" aria-hidden="true"></i>
                 <span class="paso-flujo-pedido">
@@ -136,7 +136,10 @@ $idUsuarioActual = (int)($_SESSION["usuario"]["id_usuario"] ?? 0);
                     Recibido parcial / Recibido
                 </span>
                 <span class="flujo-estados-nota">
-                    Un pedido se aprueba, se envía al proveedor, y al llegar la mercadería se confirma la recepción para sumarla al inventario.
+                    Cualquier rol crea el pedido (el Dependiente lo deja como borrador y debe enviarlo a aprobación).
+                    El Encargado, el Gerente General o el Administrador lo aprueban, pasa a "En camino" automáticamente,
+                    y al llegar la mercadería la persona que la recibe registra la recepción, que queda confirmada
+                    de inmediato. Un pedido recibido por completo queda listo para facturar.
                 </span>
             </div>
 
@@ -320,64 +323,6 @@ $idUsuarioActual = (int)($_SESSION["usuario"]["id_usuario"] ?? 0);
                         </thead>
 
                         <tbody id="cuerpoTablaPedidosPorAprobar">
-                        </tbody>
-
-                    </table>
-
-                </div>
-
-            </section>
-
-            <?php endif; ?>
-
-            <?php if ($puedeActualizarEstado): ?>
-
-            <!-- ==========================================
-                 RECEPCIONES PENDIENTES DE CONFIRMAR (HU-32)
-            =========================================== -->
-
-            <section class="panel" id="panelRecepcionesPendientes" hidden>
-
-                <div class="panel-encabezado">
-
-                    <div>
-
-                        <h2>Entregas por confirmar</h2>
-
-                        <p class="descripcion-panel">
-                            Un empleado ya registró lo que llegó del proveedor.
-                            Revisa las cantidades y confirma para que se sumen
-                            al inventario de la tienda.
-                        </p>
-
-                    </div>
-
-                </div>
-
-                <div
-                    id="contenedorRecepcionesPendientes"
-                    class="contenedor-tabla"
-                >
-
-                    <table class="tabla-datos">
-
-                        <caption class="texto-solo-lectores">
-                            Entregas por confirmar
-                        </caption>
-
-                        <thead>
-                            <tr>
-                                <th scope="col">No. Pedido</th>
-                                <th scope="col">Fecha</th>
-                                <th scope="col">Proveedor</th>
-                                <th scope="col">Tienda</th>
-                                <th scope="col">Productos</th>
-                                <th scope="col">Quién lo registró</th>
-                                <th scope="col">Acciones</th>
-                            </tr>
-                        </thead>
-
-                        <tbody id="cuerpoTablaRecepcionesPendientes">
                         </tbody>
 
                     </table>
@@ -938,123 +883,6 @@ $idUsuarioActual = (int)($_SESSION["usuario"]["id_usuario"] ?? 0);
                 </div>
 
             </form>
-
-        </section>
-
-    </div>
-
-    <!-- ==========================================
-         MODAL: VER RECEPCIÓN PENDIENTE (HU-32)
-    =========================================== -->
-
-    <div
-        id="modalVerRecepcion"
-        class="modal-producto"
-        hidden
-    >
-
-        <div
-            class="modal-producto-fondo"
-            data-cerrar-modal-ver-recepcion
-        ></div>
-
-        <section
-            class="modal-producto-contenido modal-pedido-contenido"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="tituloModalVerRecepcion"
-        >
-
-            <div class="encabezado-modal-venta">
-
-                <div>
-
-                    <h2 id="tituloModalVerRecepcion">
-                        Recepción pendiente
-                    </h2>
-
-                    <p>
-                        Revisa lo registrado antes de confirmarlo.
-                    </p>
-
-                </div>
-
-                <button
-                    type="button"
-                    id="botonCerrarModalVerRecepcion"
-                    class="boton-cerrar-modal"
-                    aria-label="Cerrar"
-                >
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-
-            </div>
-
-            <input type="hidden" id="idMovimientoVerRecepcion">
-
-            <div class="cuadricula-formulario">
-
-                <div class="grupo-formulario">
-                    <label for="pedidoVerRecepcion">Pedido</label>
-                    <input type="text" id="pedidoVerRecepcion" disabled>
-                </div>
-
-                <div class="grupo-formulario">
-                    <label for="proveedorVerRecepcion">Proveedor</label>
-                    <input type="text" id="proveedorVerRecepcion" disabled>
-                </div>
-
-                <div class="grupo-formulario">
-                    <label for="ubicacionVerRecepcion">Tienda</label>
-                    <input type="text" id="ubicacionVerRecepcion" disabled>
-                </div>
-
-                <div class="grupo-formulario">
-                    <label for="registradoPorVerRecepcion">Quién lo registró</label>
-                    <input type="text" id="registradoPorVerRecepcion" disabled>
-                </div>
-
-                <div class="grupo-formulario">
-                    <label for="fechaVerRecepcion">Fecha</label>
-                    <input type="text" id="fechaVerRecepcion" disabled>
-                </div>
-
-            </div>
-
-            <div class="seccion-productos-compra">
-                <div class="encabezado-productos-compra">
-                    <div>
-                        <h3>Productos recibidos</h3>
-                    </div>
-                </div>
-                <div id="listaProductosVerRecepcion" class="lista-productos-compra"></div>
-            </div>
-
-            <div class="grupo-formulario">
-                <label for="observacionesVerRecepcion">Observaciones</label>
-                <textarea id="observacionesVerRecepcion" rows="3" disabled></textarea>
-            </div>
-
-            <div class="acciones-modal-producto">
-
-                <button
-                    type="button"
-                    id="botonCerrarVerRecepcion"
-                    class="boton boton-borde"
-                >
-                    Cerrar
-                </button>
-
-                <button
-                    type="button"
-                    id="botonConfirmarDesdeVerRecepcion"
-                    class="boton boton-azul"
-                >
-                    <i class="fa-solid fa-check"></i>
-                    Confirmar recepción
-                </button>
-
-            </div>
 
         </section>
 
