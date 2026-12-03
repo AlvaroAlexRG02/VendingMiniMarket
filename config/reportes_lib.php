@@ -94,12 +94,34 @@ function tablaNayaxExiste(PDO $pdo): bool
 {
     static $existe = null;
 
-    if ($existe === null) {
-        $existe = in_array(
-            $pdo->query("SELECT to_regclass('public.venta_nayax') IS NOT NULL")->fetchColumn(),
-            [true, 't', 1, '1'],
-            true
-        );
+    if ($existe !== null) {
+        return $existe;
+    }
+
+    /*
+     * La base está en Supabase (fuera de la red local), así que cada ida y
+     * vuelta cuesta varios cientos de ms. Esta comprobación casi nunca cambia
+     * (solo si se crea o elimina la tabla de Nayax), por lo que se cachea en
+     * disco por un rato y así se evita una consulta extra en cada carga del
+     * dashboard y los reportes.
+     */
+    $directorioCache = is_dir(sys_get_temp_dir()) && is_writable(sys_get_temp_dir()) ? sys_get_temp_dir() : null;
+    $archivoCache = $directorioCache ? rtrim($directorioCache, '/') . '/vmm_nayax_existe.cache' : null;
+    $vigencia = 300; // 5 minutos.
+
+    if ($archivoCache && is_file($archivoCache) && (time() - filemtime($archivoCache)) < $vigencia) {
+        $existe = trim((string)file_get_contents($archivoCache)) === '1';
+        return $existe;
+    }
+
+    $existe = in_array(
+        $pdo->query("SELECT to_regclass('public.venta_nayax') IS NOT NULL")->fetchColumn(),
+        [true, 't', 1, '1'],
+        true
+    );
+
+    if ($archivoCache) {
+        @file_put_contents($archivoCache, $existe ? '1' : '0');
     }
 
     return $existe;

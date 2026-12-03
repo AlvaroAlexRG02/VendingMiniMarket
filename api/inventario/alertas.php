@@ -7,6 +7,15 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../config/session.php';
 require_once __DIR__ . '/../../config/ubicaciones.php';
 
+/*
+ * Solo lee la sesión; se libera el candado del archivo de sesión de una vez
+ * para que esta llamada no quede en fila detrás de otras peticiones del
+ * mismo usuario (por ejemplo, la del dashboard) que se disparan en paralelo.
+ */
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
+
 function respuestaAlertasInventario(bool $success, $data = null, string $message = '', int $status = 200): void
 {
     http_response_code($status);
@@ -96,6 +105,40 @@ function eventoAlerta(PDO $pdo, int $idAlerta, ?int $idUsuario, string $accion, 
         ':observaciones' => $datos['observaciones'] ?? null,
         ':justificacion' => $datos['justificacion'] ?? null,
     ]);
+}
+
+/*
+ * sincronizarAlertas() hace un upsert + resolución sobre toda la existencia
+ * (cientos/miles de filas) dentro de una transacción con advisory lock: es
+ * la parte más cara de esta API (~700ms medidos). El dashboard la dispara en
+ * cada carga, pero el stock no cambia tan seguido, así que basta con
+ * repetirla cada cierta cantidad de segundos en vez de en cada petición.
+ */
+function alertasSincronizadasRecientemente(?array $tiendas): bool
+{
+    $archivo = archivoCacheSincronizacionAlertas($tiendas);
+    $vigencia = 20; // segundos.
+
+    return $archivo !== null && is_file($archivo) && (time() - filemtime($archivo)) < $vigencia;
+}
+
+function marcarAlertasSincronizadas(?array $tiendas): void
+{
+    $archivo = archivoCacheSincronizacionAlertas($tiendas);
+    if ($archivo !== null) {
+        @touch($archivo);
+    }
+}
+
+function archivoCacheSincronizacionAlertas(?array $tiendas): ?string
+{
+    $directorio = sys_get_temp_dir();
+    if (!is_dir($directorio) || !is_writable($directorio)) {
+        return null;
+    }
+
+    $clave = $tiendas === null ? 'todas' : implode('-', $tiendas);
+    return rtrim($directorio, '/') . '/vmm_alertas_sync_' . md5($clave) . '.cache';
 }
 
 function sincronizarAlertas(PDO $pdo, ?array $tiendas): void
@@ -498,8 +541,10 @@ try {
     if ($estado === 'ACTIVAS'
         && $filtros['tipo'] === ''
         && $filtros['producto'] === ''
-        && $filtros['tienda'] === 0) {
+        && $filtros['tienda'] === 0
+        && !alertasSincronizadasRecientemente($tiendas)) {
         sincronizarAlertas($pdo, $tiendas);
+        marcarAlertasSincronizadas($tiendas);
     }
     respuestaAlertasInventario(true, obtenerAlertas($pdo, $tiendas, $filtros));
 } catch (Throwable $e) {

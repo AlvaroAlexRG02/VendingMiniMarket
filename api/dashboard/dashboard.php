@@ -20,6 +20,17 @@ require_once __DIR__ . '/../../config/permisos.php';
 require_once __DIR__ . '/../../config/ubicaciones.php';
 require_once __DIR__ . '/../../config/reportes_lib.php';
 
+/*
+ * Este endpoint solo lee la sesión (nunca la modifica), así que se libera de
+ * inmediato el candado del archivo de sesión. Sin esto, PHP mantiene la
+ * sesión bloqueada hasta que termina todo el script, y como el dashboard
+ * dispara esta consulta en paralelo con la de alertas, ambas terminan
+ * esperándose una a la otra en vez de correr al mismo tiempo.
+ */
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
+
 function accionResumen(PDO $pdo): void
 {
     if (empty($_SESSION['usuario'])) {
@@ -68,41 +79,94 @@ function accionResumen(PDO $pdo): void
     $lista = listaEnteros($ids);
     $zona = ZONA_REPORTES;
 
-    // Ventas confirmadas (manuales + Nayax) de los 7 días que terminan en la fecha elegida, en una sola consulta.
+    /*
+     * Tendencia de ventas (7 días), inventario crítico, alertas pendientes,
+     * total de movimientos y últimos movimientos: todo en UNA sola consulta.
+     * Antes eran 3 consultas separadas; como la base vive en Supabase (fuera
+     * de la red local), cada ida y vuelta cuesta cientos de ms, así que
+     * unirlas en un solo viaje es lo que realmente reduce la espera.
+     */
     $inicioTendencia = (new DateTimeImmutable($fecha))->modify('-6 days')->format('Y-m-d');
     $par = new Parametros();
     $lineas = sqlLineasVenta($pdo, ['inicio' => $inicioTendencia, 'fin' => $fecha, 'ids_tiendas' => $ids], $par);
 
+    $ubicaciones = "SELECT id_ubicacion FROM ubicacion_inventario WHERE id_tienda IN ($lista)";
+
+    // PDO pgsql no permite repetir el mismo nombre de parámetro, así que el filtro
+    // de fecha/ubicación se arma dos veces con marcadores distintos (mismo valor).
+    $fechaMovA = $par->agregar($fecha);
+    $filtroMovA = "(m.fecha_movimiento AT TIME ZONE '$zona')::date = CAST($fechaMovA AS DATE)
+                   AND (m.id_ubicacion_origen IN ($ubicaciones) OR m.id_ubicacion_destino IN ($ubicaciones))";
+    $fechaMovB = $par->agregar($fecha);
+    $filtroMovB = "(m.fecha_movimiento AT TIME ZONE '$zona')::date = CAST($fechaMovB AS DATE)
+                   AND (m.id_ubicacion_origen IN ($ubicaciones) OR m.id_ubicacion_destino IN ($ubicaciones))";
+
     $st = $pdo->prepare("
-        WITH lineas AS ($lineas)
-        SELECT fecha, id_tienda, COUNT(DISTINCT fuente || id_venta) AS ventas, SUM(cantidad) AS unidades,
-               SUM(subtotal) AS subtotal, SUM(total) AS total, SUM(costo_total) AS costo
-        FROM lineas GROUP BY fecha, id_tienda
+        WITH lineas AS ($lineas),
+        agregada AS (
+            SELECT fecha, id_tienda, COUNT(DISTINCT fuente || id_venta) AS ventas, SUM(cantidad) AS unidades,
+                   SUM(subtotal) AS subtotal, SUM(total) AS total, SUM(costo_total) AS costo
+            FROM lineas GROUP BY fecha, id_tienda
+        )
+        SELECT
+            (SELECT COALESCE(json_agg(row_to_json(agregada)), '[]'::json) FROM agregada) AS ventas_json,
+            (SELECT COUNT(*) FROM existencia e
+               JOIN ubicacion_inventario u ON u.id_ubicacion = e.id_ubicacion AND u.estado = TRUE
+               JOIN producto p ON p.id_producto = e.id_producto AND p.estado = TRUE
+              WHERE u.id_tienda IN ($lista) AND e.cantidad = 0) AS agotados,
+            (SELECT COUNT(*) FROM existencia e
+               JOIN ubicacion_inventario u ON u.id_ubicacion = e.id_ubicacion AND u.estado = TRUE
+               JOIN producto p ON p.id_producto = e.id_producto AND p.estado = TRUE
+              WHERE u.id_tienda IN ($lista) AND e.cantidad > 0 AND e.cantidad <= e.stock_minimo) AS bajo_minimo,
+            (SELECT COUNT(*) FROM existencia e
+               JOIN ubicacion_inventario u ON u.id_ubicacion = e.id_ubicacion AND u.estado = TRUE
+               JOIN producto p ON p.id_producto = e.id_producto AND p.estado = TRUE
+              WHERE u.id_tienda IN ($lista) AND e.cantidad < 0) AS negativos,
+            (SELECT COUNT(*) FROM alerta_inventario a
+               JOIN ubicacion_inventario u ON u.id_ubicacion = a.id_ubicacion
+              WHERE a.estado = 'PENDIENTE' AND u.id_tienda IN ($lista)) AS alertas,
+            (SELECT COUNT(*) FROM movimiento_inventario m WHERE $filtroMovA) AS movimientos,
+            (
+                SELECT COALESCE(json_agg(fila), '[]'::json) FROM (
+                    SELECT m.fecha_movimiento AS fecha, m.tipo_movimiento AS tipo, m.estado, m.motivo, m.id_pedido,
+                           TRIM(u.nombre || ' ' || COALESCE(u.apellido, '')) AS usuario,
+                           (SELECT COUNT(*) FROM detalle_movimiento d WHERE d.id_movimiento = m.id_movimiento) AS lineas,
+                           (SELECT STRING_AGG(p.nombre || ': ' || x.cantidad || ' u.', ', ' ORDER BY p.nombre)
+                              FROM (SELECT id_producto, cantidad FROM detalle_movimiento WHERE id_movimiento = m.id_movimiento LIMIT 2) x
+                              JOIN producto p ON p.id_producto = x.id_producto) AS detalle
+                    FROM movimiento_inventario m
+                    JOIN usuario u ON u.id_usuario = m.id_usuario
+                    WHERE $filtroMovB
+                    ORDER BY m.fecha_movimiento DESC
+                    LIMIT 8
+                ) fila
+            ) AS ultimos_json
     ");
     $st->execute($par->valores);
+    $fila = $st->fetch();
 
     $ventas = ['total' => 0.0, 'subtotal' => 0.0, 'unidades' => 0.0, 'ventas' => 0.0, 'costo' => 0.0];
     $ventasPorTienda = [];
     $ingresosPorDia = [];
 
-    foreach (numerico($st->fetchAll(), ['ventas', 'unidades', 'subtotal', 'total', 'costo']) as $fila) {
-        $dia = substr((string)$fila['fecha'], 0, 10);
-        $ingresosPorDia[$dia] = ($ingresosPorDia[$dia] ?? 0.0) + $fila['subtotal'];
+    foreach (numerico(json_decode($fila['ventas_json'], true) ?: [], ['ventas', 'unidades', 'subtotal', 'total', 'costo']) as $filaVenta) {
+        $dia = substr((string)$filaVenta['fecha'], 0, 10);
+        $ingresosPorDia[$dia] = ($ingresosPorDia[$dia] ?? 0.0) + $filaVenta['subtotal'];
 
         if ($dia !== $fecha) {
             continue;
         }
 
-        $ventasPorTienda[(int)$fila['id_tienda']] = $fila;
+        $ventasPorTienda[(int)$filaVenta['id_tienda']] = $filaVenta;
         foreach ($ventas as $clave => $_) {
-            $ventas[$clave] += $fila[$clave];
+            $ventas[$clave] += $filaVenta[$clave];
         }
     }
 
     $porTienda = [];
     foreach ($ids as $id) {
-        $fila = $ventasPorTienda[$id] ?? ['total' => 0.0, 'unidades' => 0.0, 'ventas' => 0.0];
-        $porTienda[] = ['tienda' => $tiendas[$id], 'total' => $fila['total'], 'unidades' => $fila['unidades'], 'ventas' => $fila['ventas']];
+        $filaVenta = $ventasPorTienda[$id] ?? ['total' => 0.0, 'unidades' => 0.0, 'ventas' => 0.0];
+        $porTienda[] = ['tienda' => $tiendas[$id], 'total' => $filaVenta['total'], 'unidades' => $filaVenta['unidades'], 'ventas' => $filaVenta['ventas']];
     }
     usort($porTienda, fn ($a, $b) => $b['total'] <=> $a['total']);
 
@@ -121,34 +185,7 @@ function accionResumen(PDO $pdo): void
         ];
     }
 
-    // Inventario crítico, alertas pendientes y total de movimientos del día en una sola consulta.
-    $ubicaciones = "SELECT id_ubicacion FROM ubicacion_inventario WHERE id_tienda IN ($lista)";
-    $parMov = new Parametros();
-    $fechaMov = $parMov->agregar($fecha);
-    $filtroMov = "(m.fecha_movimiento AT TIME ZONE '$zona')::date = CAST($fechaMov AS DATE)
-                  AND (m.id_ubicacion_origen IN ($ubicaciones) OR m.id_ubicacion_destino IN ($ubicaciones))";
-
-    $st = $pdo->prepare("
-        SELECT
-            (SELECT COUNT(*) FROM existencia e
-               JOIN ubicacion_inventario u ON u.id_ubicacion = e.id_ubicacion AND u.estado = TRUE
-               JOIN producto p ON p.id_producto = e.id_producto AND p.estado = TRUE
-              WHERE u.id_tienda IN ($lista) AND e.cantidad = 0) AS agotados,
-            (SELECT COUNT(*) FROM existencia e
-               JOIN ubicacion_inventario u ON u.id_ubicacion = e.id_ubicacion AND u.estado = TRUE
-               JOIN producto p ON p.id_producto = e.id_producto AND p.estado = TRUE
-              WHERE u.id_tienda IN ($lista) AND e.cantidad > 0 AND e.cantidad <= e.stock_minimo) AS bajo_minimo,
-            (SELECT COUNT(*) FROM existencia e
-               JOIN ubicacion_inventario u ON u.id_ubicacion = e.id_ubicacion AND u.estado = TRUE
-               JOIN producto p ON p.id_producto = e.id_producto AND p.estado = TRUE
-              WHERE u.id_tienda IN ($lista) AND e.cantidad < 0) AS negativos,
-            (SELECT COUNT(*) FROM alerta_inventario a
-               JOIN ubicacion_inventario u ON u.id_ubicacion = a.id_ubicacion
-              WHERE a.estado = 'PENDIENTE' AND u.id_tienda IN ($lista)) AS alertas,
-            (SELECT COUNT(*) FROM movimiento_inventario m WHERE $filtroMov) AS movimientos
-    ");
-    $st->execute($parMov->valores);
-    $conteos = numerico([$st->fetch()], ['agotados', 'bajo_minimo', 'negativos', 'alertas', 'movimientos'])[0];
+    $conteos = numerico([$fila], ['agotados', 'bajo_minimo', 'negativos', 'alertas', 'movimientos'])[0];
 
     $inv = [
         'agotados'    => $conteos['agotados'],
@@ -159,20 +196,6 @@ function accionResumen(PDO $pdo): void
     $alertasPendientes = (int)$conteos['alertas'];
     $totalMov = (int)$conteos['movimientos'];
 
-    $st = $pdo->prepare("
-        SELECT m.fecha_movimiento AS fecha, m.tipo_movimiento AS tipo, m.estado, m.motivo, m.id_pedido,
-               TRIM(u.nombre || ' ' || COALESCE(u.apellido, '')) AS usuario,
-               (SELECT COUNT(*) FROM detalle_movimiento d WHERE d.id_movimiento = m.id_movimiento) AS lineas,
-               (SELECT STRING_AGG(p.nombre || ': ' || x.cantidad || ' u.', ', ' ORDER BY p.nombre)
-                  FROM (SELECT id_producto, cantidad FROM detalle_movimiento WHERE id_movimiento = m.id_movimiento LIMIT 2) x
-                  JOIN producto p ON p.id_producto = x.id_producto) AS detalle
-        FROM movimiento_inventario m
-        JOIN usuario u ON u.id_usuario = m.id_usuario
-        WHERE $filtroMov
-        ORDER BY m.fecha_movimiento DESC
-        LIMIT 8
-    ");
-    $st->execute($parMov->valores);
     $ultimos = array_map(function (array $m): array {
         $detalle = $m['detalle'] ?? '';
         if ((int)$m['lineas'] > 2) {
@@ -187,7 +210,7 @@ function accionResumen(PDO $pdo): void
             'referencia'  => $m['id_pedido'] ? 'PED-' . str_pad((string)$m['id_pedido'], 6, '0', STR_PAD_LEFT) : ($m['motivo'] ?? '-'),
             'usuario'     => $m['usuario'],
         ];
-    }, $st->fetchAll());
+    }, json_decode($fila['ultimos_json'], true) ?: []);
 
     respuesta(true, $base + [
         'ventas'      => $ventas,

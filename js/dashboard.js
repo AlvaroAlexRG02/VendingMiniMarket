@@ -97,6 +97,12 @@
             </tr>`).join('');
     }
 
+    function actualizarSubtitulo() {
+        const select = $('filtroTiendaDashboard');
+        const tienda = select.options[select.selectedIndex]?.textContent || 'Todas las tiendas';
+        texto('mensajeBienvenidaDashboard', tienda);
+    }
+
     function dibujarAlertas(alertas) {
         const lista = $('listaAlertasDashboard');
         if (!lista) return;
@@ -114,12 +120,6 @@
                     <strong>Todo en orden</strong>
                     <span>No hay alertas pendientes.</span>
                </div>`;
-    }
-
-    function actualizarSubtitulo() {
-        const select = $('filtroTiendaDashboard');
-        const tienda = select.options[select.selectedIndex]?.textContent || 'Todas las tiendas';
-        texto('mensajeBienvenidaDashboard', tienda);
     }
 
     function dibujar(datos) {

@@ -4147,66 +4147,14 @@ function descargarCsvVending(nombre, filas) {
 }
 
 function inicializarDashboardVending() {
-    // Las tarjetas y movimientos los dibuja js/dashboard.js con datos reales;
-    // aquí solo se cargan las alertas y el contador de notificaciones.
+    // Las tarjetas, movimientos y el resumen de alertas (#listaAlertasDashboard)
+    // los dibuja js/dashboard.js con datos reales; aquí solo se actualiza el
+    // contador de notificaciones de la campanita.
     if (!document.getElementById("totalVentasDashboard")) {
         return;
     }
 
-    cargarAlertasDashboardVending();
-}
-
-function mostrarAlertasDashboardVending(alertas) {
-    const lista = document.getElementById("listaAlertasDashboard");
-
-    if (!lista) {
-        return;
-    }
-
-    lista.innerHTML = "";
-    const contador = document.getElementById("totalStockCriticoDashboard");
-    if (contador) contador.textContent = alertas.length;
-
-    if (alertas.length === 0) {
-        const vacio = document.createElement("div");
-        vacio.className = "estado-vacio-tabla";
-
-        const icono = document.createElement("i");
-        icono.className = "fa-regular fa-bell";
-
-        const titulo = document.createElement("strong");
-        titulo.textContent = "No hay alertas de inventario activas";
-
-        const texto = document.createElement("span");
-        texto.textContent = "El stock se encuentra por encima de los mínimos configurados.";
-
-        vacio.append(icono, titulo, texto);
-        lista.appendChild(vacio);
-    } else {
-        alertas.slice(0, 6).forEach((datoAlerta) => {
-            const tarjeta = document.createElement("div");
-            tarjeta.className = "alerta-dashboard";
-            const titulo = document.createElement("strong");
-            titulo.textContent = `${datoAlerta.producto} · ${datoAlerta.tipo_alerta}`;
-            const detalle = document.createElement("span");
-            detalle.textContent =
-                `${datoAlerta.tienda} / ${datoAlerta.ubicacion}: ${datoAlerta.stock_actual} disponibles (mínimo ${datoAlerta.stock_minimo})`;
-            tarjeta.append(titulo, detalle);
-            lista.appendChild(tarjeta);
-        });
-    }
-}
-
-async function cargarAlertasDashboardVending() {
-    try {
-        const alertas = await obtenerAlertasInventarioVending();
-        mostrarAlertasDashboardVending(alertas);
-        actualizarContadoresNotificacionVending(alertas);
-    } catch (error) {
-        console.error("No se pudieron cargar las alertas del dashboard:", error);
-        const lista = document.getElementById("listaAlertasDashboard");
-        if (lista) lista.textContent = "No fue posible cargar las alertas de inventario.";
-    }
+    actualizarContadoresNotificacionVending();
 }
 
 let alertasInventarioMostradas = [];
