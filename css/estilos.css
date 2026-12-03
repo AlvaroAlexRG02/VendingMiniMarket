@@ -1295,6 +1295,35 @@ body.pagina-app {
     .barra-lateral {
         display: none;
     }
+
+    /*
+     * El botón de hamburguesa (.boton-menu) agrega esta clase vía JS
+     * (inicializarMenuLateral en js/app.js), pero no existía ningún estilo
+     * para mostrarla de nuevo: en móvil, el botón no hacía absolutamente
+     * nada y el usuario se quedaba sin forma de navegar. Se muestra como
+     * panel flotante sobre el contenido, con un fondo oscuro detrás
+     * (.fondo-menu-lateral) que permite cerrarlo al tocar fuera.
+     */
+    .barra-lateral.barra-lateral-abierta {
+        display: flex;
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 60;
+        width: min(var(--ancho-barra-lateral), 82vw);
+        box-shadow: 8px 0 24px rgba(12, 31, 74, 0.25);
+    }
+
+    .fondo-menu-lateral {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(12, 31, 74, 0.45);
+        z-index: 55;
+    }
+
+    .fondo-menu-lateral.visible {
+        display: block;
+    }
 }
 
 /* ==========================================================
@@ -2487,6 +2516,20 @@ body.pagina-app {
     gap: 20px;
 }
 
+/*
+ * Un elemento de grid tiene min-width:auto por defecto, que lo obliga a
+ * medir al menos su contenido mínimo (aquí, la tabla de movimientos con
+ * min-width:1080px) sin importar que la pista ya use minmax(0, ...)
+ * arriba. Eso hacía que .contenedor-tabla no pudiera contener el
+ * desplazamiento dentro de su propia columna y la página entera se
+ * desbordara horizontalmente. min-width:0 deja que el elemento se
+ * encoja hasta la pista real; el overflow-x:auto de .contenedor-tabla
+ * se encarga de permitir el scroll solo dentro de ese panel.
+ */
+.grilla-dos-columnas > * {
+    min-width: 0;
+}
+
 .descripcion-panel {
     margin: 5px 0 0;
     color: var(--texto-secundario);
@@ -2984,6 +3027,17 @@ body.pagina-app {
     }
 
     .perfil-superior-texto {
+        display: none;
+    }
+
+    /*
+     * .reloj-superior-texto usa white-space:nowrap y con la fecha completa
+     * ("· jueves, 3 de diciembre") ocupa ~350px fijos: en celular eso solo
+     * ya desbordaba la página, incluso con el menú y el perfil ya ocultos/
+     * encogidos. Se deja solo la hora, igual que ya se oculta el texto del
+     * perfil en este mismo punto de quiebre.
+     */
+    .reloj-superior-fecha {
         display: none;
     }
 }

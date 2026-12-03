@@ -304,6 +304,11 @@ function inicializarMostrarContrasena() {
 
 /**
  * Colapsa o expande la barra lateral.
+ *
+ * En anchos de celular (<= 900px) la barra lateral está oculta por CSS;
+ * este botón la muestra como panel flotante con un fondo oscuro detrás
+ * (creado aquí, no existe en el HTML) para poder cerrarla tocando fuera
+ * o con la tecla Escape.
  */
 function inicializarMenuLateral() {
     const botonMenu = document.querySelector(".boton-menu");
@@ -316,10 +321,31 @@ function inicializarMenuLateral() {
         return;
     }
 
+    let fondoMenu = document.querySelector(".fondo-menu-lateral");
+    if (!fondoMenu) {
+        fondoMenu = document.createElement("div");
+        fondoMenu.className = "fondo-menu-lateral";
+        document.body.appendChild(fondoMenu);
+    }
+
+    function cerrarMenuLateral() {
+        barraLateral.classList.remove("barra-lateral-abierta");
+        fondoMenu.classList.remove("visible");
+    }
+
     botonMenu.addEventListener("click", () => {
-        barraLateral.classList.toggle(
+        const abierta = barraLateral.classList.toggle(
             "barra-lateral-abierta"
         );
+        fondoMenu.classList.toggle("visible", abierta);
+    });
+
+    fondoMenu.addEventListener("click", cerrarMenuLateral);
+
+    document.addEventListener("keydown", (evento) => {
+        if (evento.key === "Escape") {
+            cerrarMenuLateral();
+        }
     });
 }
 
