@@ -51,3 +51,24 @@ ALTER TABLE public.venta_manual
 ALTER TABLE public.venta_manual_detalle
     ADD COLUMN IF NOT EXISTS costo_unitario NUMERIC(12,2)
     CHECK (costo_unitario IS NULL OR costo_unitario >= 0);
+
+-- Anulación de ventas manuales conservando el registro original.
+ALTER TABLE public.venta_manual
+    ADD COLUMN IF NOT EXISTS estado VARCHAR(20) NOT NULL DEFAULT 'Confirmada';
+
+ALTER TABLE public.venta_manual
+    DROP CONSTRAINT IF EXISTS chk_venta_manual_estado;
+
+ALTER TABLE public.venta_manual
+    ADD CONSTRAINT chk_venta_manual_estado
+    CHECK (estado IN ('Confirmada', 'Anulada'));
+
+ALTER TABLE public.venta_manual
+    ADD COLUMN IF NOT EXISTS id_usuario_anula BIGINT
+    REFERENCES public.usuario(id_usuario);
+
+ALTER TABLE public.venta_manual
+    ADD COLUMN IF NOT EXISTS fecha_anulacion TIMESTAMPTZ;
+
+ALTER TABLE public.venta_manual
+    ADD COLUMN IF NOT EXISTS motivo_anulacion VARCHAR(300);

@@ -607,6 +607,7 @@ function calcularResumenCierre(PDO $pdo, int $idTienda, string $nombreTienda, st
         FROM venta_manual v
         LEFT JOIN movimiento_inventario m ON m.id_movimiento = v.id_movimiento
         WHERE v.id_tienda = :tienda
+          AND COALESCE(v.estado, 'Confirmada') = 'Confirmada'
           AND (v.fecha AT TIME ZONE '$zona')::date = CAST(:fecha AS DATE)
           AND (m.id_movimiento IS NULL OR m.estado <> 'CONFIRMADO')
     ");
@@ -647,6 +648,12 @@ function calcularResumenCierre(PDO $pdo, int $idTienda, string $nombreTienda, st
             WHERE m.tipo_movimiento = 'SALIDA' AND m.estado = 'CONFIRMADO' AND m.motivo = 'Venta manual'
               AND u.id_tienda = $idTienda
               AND (m.fecha_movimiento AT TIME ZONE '$zona')::date = CAST($fechaSalidas AS DATE)
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM venta_manual venta
+                  WHERE venta.id_movimiento = m.id_movimiento
+                    AND COALESCE(venta.estado, 'Confirmada') = 'Anulada'
+              )
             GROUP BY d.id_producto
         )
         SELECT p.nombre AS producto, COALESCE(v.vendida, 0) AS vendida, COALESCE(s.salida, 0) AS salida,

@@ -506,6 +506,7 @@ function generarRecomendaciones(PDO $pdo, ?int $idUsuario): array
           ON m.id_movimiento = v.id_movimiento
          AND m.estado = 'CONFIRMADO'
         WHERE v.id_tienda IN ($idsTiendas)
+          AND COALESCE(v.estado, 'Confirmada') = 'Confirmada'
           AND v.fecha >= $desdeManual
           AND v.fecha < $hastaManual
         GROUP BY v.id_tienda, d.id_producto, (v.fecha AT TIME ZONE 'America/Costa_Rica')::DATE
