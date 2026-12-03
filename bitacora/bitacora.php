@@ -579,6 +579,135 @@ if ($nombreCompleto === "") {
 
 
         /*
+         * La bitácora guarda módulos y acciones en código
+         * (por ejemplo CONCILIACION_VENTA, APROBAR_AJUSTE)
+         * porque así quedan registrados en la base de datos.
+         * Estos diccionarios traducen esos códigos a nombres
+         * legibles para mostrarlos en los filtros y en la tabla;
+         * el valor que se filtra sigue siendo el código original.
+         */
+
+        const ETIQUETAS_MODULO = {
+            VENTA_MANUAL: "Venta manual",
+            CONCILIACION_VENTA: "Conciliación de ventas",
+            PRODUCTO: "Producto",
+            IMPORTACION_NAYAX: "Importación Nayax",
+            CIERRE_DIARIO: "Cierre diario",
+            CONTEO_INVENTARIO: "Conteo de inventario",
+            MOVIMIENTO_INVENTARIO: "Movimiento de inventario",
+            ALERTA_INVENTARIO: "Alerta de inventario",
+            EXISTENCIA: "Existencias",
+            UBICACION: "Ubicación",
+            RELACION_ABASTECIMIENTO: "Relación de abastecimiento",
+            CATEGORIA: "Categoría",
+            PROVEEDOR: "Proveedor",
+            MARGEN: "Margen de precio",
+            PEDIDO: "Pedido de compra",
+            FACTURA: "Factura de compra",
+            MAQUINA: "Máquina",
+            INCIDENCIA: "Incidencia",
+            RESPALDO: "Respaldo del sistema",
+            USUARIO: "Usuario",
+            CONFIGURACION_INVENTARIO: "Configuración de inventario",
+            RESUMEN_INVENTARIO: "Resumen de inventario",
+            RECOMENDACION_PRODUCTO: "Recomendación de producto",
+            RECOMENDACION_PRODUCTO_ALTERNATIVA: "Alternativa de recomendación"
+        };
+
+        const ETIQUETAS_ACCION = {
+            CREAR: "Creación",
+            CREACION: "Creación",
+            EDITAR: "Edición",
+            EDICION: "Edición",
+            ACTIVAR: "Activación",
+            INACTIVAR: "Desactivación",
+            ACTUALIZACION: "Actualización",
+            ACTUALIZAR_ESTADO: "Actualización de estado",
+            CAMBIO_ESTADO: "Cambio de estado",
+            CIERRE_SESION: "Cierre de sesión",
+            REGISTRAR: "Registro",
+            GENERAR: "Generación",
+            GENERACION: "Generación automática",
+            GENERACION_RESPALDO: "Generación de respaldo",
+            OBSERVACION: "Observación registrada",
+            AJUSTAR_INVENTARIO: "Ajuste de inventario",
+            CONFIRMAR: "Confirmación",
+            CIERRE: "Cierre",
+            RECIERRE: "Recierre",
+            REAPERTURA: "Reapertura",
+            REGISTRAR_CONTEO: "Registro de conteo",
+            SOLICITAR_AJUSTE: "Solicitud de ajuste",
+            APROBAR_AJUSTE: "Ajuste aprobado",
+            RECHAZAR_AJUSTE: "Ajuste rechazado",
+            ATENDIDA: "Marcada como atendida",
+            CERRADA: "Cerrada",
+            DESCARTADA: "Descartada",
+            CONFIGURAR_STOCK_MINIMO: "Configuración de stock mínimo",
+            SALIDA: "Salida",
+            TRASLADO: "Traslado",
+            BAJA: "Baja de inventario",
+            ENVIAR_APROBACION: "Enviado a aprobación",
+            APROBAR: "Aprobación",
+            RECHAZAR: "Rechazo",
+            ANULAR: "Anulación",
+            ENVIAR_A_REVISION: "Enviado a revisión",
+            REGISTRAR_RECEPCION: "Registro de recepción",
+            MODIFICAR: "Modificación",
+            CONFIGURAR: "Configuración",
+            RESTABLECIMIENTO_ASISTIDO: "Restablecimiento asistido",
+            RESTABLECIMIENTO_CONTRASENA: "Restablecimiento de contraseña",
+            CAMBIO_CONTRASENA_INICIAL: "Cambio de contraseña inicial",
+            CAMBIO_CONTRASENA_TEMPORAL: "Cambio de contraseña temporal",
+            EXPLICACION_IA: "Explicación generada por IA",
+            CAMBIO_UMBRAL: "Cambio de umbral",
+            ALTERNATIVA_DECISION: "Decisión sobre alternativa"
+        };
+
+
+        /*
+         * Si aparece un código nuevo que todavía no está en el
+         * diccionario, se muestra "humanizado" (sin guiones bajos
+         * y con mayúscula inicial) en vez de dejarlo en mayúsculas
+         * tal cual se guarda en la base de datos.
+         */
+
+        function humanizarCodigo(valor) {
+
+            const texto =
+                String(valor).toLowerCase().replace(/_/g, " ");
+
+            return texto.charAt(0).toUpperCase() + texto.slice(1);
+
+        }
+
+
+        function etiquetaModulo(valor) {
+
+            if (!valor) {
+
+                return "-";
+
+            }
+
+            return ETIQUETAS_MODULO[valor] || humanizarCodigo(valor);
+
+        }
+
+
+        function etiquetaAccion(valor) {
+
+            if (!valor) {
+
+                return "-";
+
+            }
+
+            return ETIQUETAS_ACCION[valor] || humanizarCodigo(valor);
+
+        }
+
+
+        /*
          * Carga las opciones de los filtros.
          */
 
@@ -650,27 +779,45 @@ if ($nombreCompleto === "") {
                     document.getElementById("entidad");
 
 
-                datos.entidades.forEach(
-                    function (entidad) {
+                datos.entidades
+                    .map(
+                        function (entidad) {
 
-                        const opcion =
-                            document.createElement("option");
+                            return {
+                                valor: entidad.entidad,
+                                etiqueta: etiquetaModulo(entidad.entidad)
+                            };
+
+                        }
+                    )
+                    .sort(
+                        function (a, b) {
+
+                            return a.etiqueta.localeCompare(b.etiqueta, "es");
+
+                        }
+                    )
+                    .forEach(
+                        function (modulo) {
+
+                            const opcion =
+                                document.createElement("option");
 
 
-                        opcion.value =
-                            entidad.entidad;
+                            opcion.value =
+                                modulo.valor;
 
 
-                        opcion.textContent =
-                            entidad.entidad;
+                            opcion.textContent =
+                                modulo.etiqueta;
 
 
-                        selectEntidad.appendChild(
-                            opcion
-                        );
+                            selectEntidad.appendChild(
+                                opcion
+                            );
 
-                    }
-                );
+                        }
+                    );
 
 
                 /*
@@ -681,26 +828,44 @@ if ($nombreCompleto === "") {
                     document.getElementById("accion");
 
 
-                datos.acciones.forEach(
-                    function (accion) {
+                datos.acciones
+                    .map(
+                        function (accion) {
 
-                        const opcion =
-                            document.createElement("option");
+                            return {
+                                valor: accion.accion,
+                                etiqueta: etiquetaAccion(accion.accion)
+                            };
+
+                        }
+                    )
+                    .sort(
+                        function (a, b) {
+
+                            return a.etiqueta.localeCompare(b.etiqueta, "es");
+
+                        }
+                    )
+                    .forEach(
+                        function (accion) {
+
+                            const opcion =
+                                document.createElement("option");
 
 
-                        opcion.value =
-                            accion.accion;
+                            opcion.value =
+                                accion.valor;
 
 
-                        opcion.textContent =
-                            accion.accion;
+                            opcion.textContent =
+                                accion.etiqueta;
 
 
-                        selectAccion.appendChild(
-                            opcion
-                        );
+                            selectAccion.appendChild(
+                                opcion
+                            );
 
-                    }
+                        }
                 );
 
 
@@ -984,7 +1149,7 @@ if ($nombreCompleto === "") {
                                         <span class="etiqueta-tabla">
 
                                             ${escaparHTML(
-                                                registro.entidad || "-"
+                                                etiquetaModulo(registro.entidad)
                                             )}
 
                                         </span>
@@ -995,7 +1160,7 @@ if ($nombreCompleto === "") {
                                     <td>
 
                                         ${escaparHTML(
-                                            registro.accion || "-"
+                                            etiquetaAccion(registro.accion)
                                         )}
 
                                     </td>
