@@ -150,8 +150,14 @@ header("Expires: 0");
                                 type="date"
                                 id="fechaDashboard"
                             >
-                            <button type="button" class="atajo-periodo" id="botonHoyDashboard">Hoy</button>
-                            <button type="button" class="atajo-periodo" id="botonAyerDashboard">Ayer</button>
+                            <button type="button" class="atajo-periodo" id="botonHoyDashboard">
+                                <i class="fa-solid fa-calendar-day"></i>
+                                Hoy
+                            </button>
+                            <button type="button" class="atajo-periodo" id="botonAyerDashboard">
+                                <i class="fa-solid fa-clock-rotate-left"></i>
+                                Ayer
+                            </button>
                         </div>
 
                     </div>

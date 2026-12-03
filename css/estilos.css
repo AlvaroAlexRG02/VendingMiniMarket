@@ -2436,7 +2436,15 @@ body.pagina-app {
     align-items: flex-end;
     justify-content: flex-end;
     flex: 0 0 auto;
-    flex-wrap: nowrap;
+    /*
+     * Antes era "nowrap": si el selector de tienda + el grupo de fecha
+     * (input + "Hoy"/"Ayer") no cabían en una sola línea —algo que varía
+     * según el navegador, porque el <input type="date"> nativo de Safari
+     * es más ancho que el de Chrome— el botón de la derecha quedaba
+     * cortado fuera de la pantalla en vez de bajar de línea.
+     */
+    flex-wrap: wrap;
+    max-width: 100%;
     gap: 12px;
 }
 
@@ -2921,23 +2929,16 @@ body.pagina-app {
 /*
  * El grupo de fecha del Dashboard (input + atajos "Hoy"/"Ayer") no cabe en
  * una sola línea junto al selector de tienda en anchos de portátil comunes
- * (p. ej. 1366px), y al no poder encogerse ni envolver generaba una barra
- * de desplazamiento horizontal en toda la pantalla. Se adelanta el punto
- * de quiebre para que envuelva antes de llegar a ese rango.
+ * (p. ej. 1366px): el ancho del <input type="date"> nativo varía según el
+ * navegador (en Safari es notablemente más ancho que en Chrome), así que
+ * un punto de quiebre fijo no cubre todos los casos. El wrap incondicional
+ * de .acciones-dashboard y .fecha-dashboard-grupo (arriba) ya resuelve el
+ * corte del botón; aquí solo se ajusta cómo se reparten los selectores
+ * cuando sí envuelven.
  */
 @media (max-width: 1440px) {
-    .acciones-dashboard {
-        width: 100%;
-        flex-wrap: wrap;
-        justify-content: flex-start;
-    }
-
     .selector-dashboard {
         flex: 1 1 200px;
-    }
-
-    .fecha-dashboard-grupo {
-        flex-wrap: wrap;
     }
 }
 
@@ -3371,14 +3372,22 @@ body.pagina-app {
 }
 
 .atajo-periodo {
-    padding: 6px 14px;
-    border: 1px solid var(--borde);
-    border-radius: 999px;
-    background: #ffffff;
-    color: var(--texto-principal);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border: 1px solid var(--azul-marino);
+    border-radius: var(--radio-sm);
+    background: var(--azul-marino);
+    color: #ffffff;
     font: inherit;
-    font-size: 13px;
+    font-size: 14px;
+    font-weight: 600;
     cursor: pointer;
+}
+
+.atajo-periodo i {
+    color: var(--teal);
 }
 
 .boton-plegar-panel {
@@ -3426,9 +3435,9 @@ body.pagina-app {
 }
 
 .atajo-periodo:hover {
-    border-color: var(--azul);
-    background: var(--azul-claro);
-    color: var(--azul);
+    border-color: var(--azul-marino-hover);
+    background: var(--azul-marino-hover);
+    color: #ffffff;
 }
 
 #areaReporte.cargando-reporte {
@@ -5317,6 +5326,7 @@ a.tarjeta-enlace:focus-visible {
 .fecha-dashboard-grupo {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 6px;
 }
 
