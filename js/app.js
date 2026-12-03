@@ -186,7 +186,8 @@ function inicializarNavegacionLateral() {
         {
             nombre: "Recomendaciones",
             ruta: "recomendaciones/recomendaciones.php",
-            icono: "fa-lightbulb",
+            icono: "fa-wand-magic-sparkles",
+            modulo: "recomendaciones",
             roles: [1, 2],
             rutasActivas: ["recomendaciones/recomendaciones.php"]
         },
@@ -233,6 +234,9 @@ function inicializarNavegacionLateral() {
             enlace.classList.toggle("activo", activa);
             if (activa) {
                 enlace.setAttribute("aria-current", "page");
+            }
+            if (pagina.modulo) {
+                enlace.setAttribute("data-modulo", pagina.modulo);
             }
 
             icono.className = `fa-solid ${pagina.icono}`;
