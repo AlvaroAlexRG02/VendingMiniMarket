@@ -99,6 +99,7 @@ function consultaConciliacion(PDO $pdo, string $inicio, string $fin, int $idTien
               ON md.id_movimiento = m.id_movimiento
              AND md.id_producto = d.id_producto
             WHERE v.fecha >= CAST(:inicio AS DATE)
+              AND COALESCE(v.estado, 'Confirmada') = 'Confirmada'
               AND v.fecha < CAST(:fin AS DATE) + INTERVAL '1 day'
               AND (:tienda_filtro = 0 OR v.id_tienda = :tienda_venta)
             GROUP BY v.id_tienda, v.id_ubicacion, d.id_producto

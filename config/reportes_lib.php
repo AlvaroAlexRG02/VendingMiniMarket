@@ -166,6 +166,7 @@ function sqlLineasVenta(PDO $pdo, array $f, Parametros $par): string
         JOIN venta_manual_detalle d ON d.id_venta = v.id_venta
         JOIN movimiento_inventario m ON m.id_movimiento = v.id_movimiento AND m.estado = 'CONFIRMADO'
         WHERE v.id_tienda IN ($tiendas)
+          AND COALESCE(v.estado, 'Confirmada') = 'Confirmada'
           AND (v.fecha AT TIME ZONE '$zona')::date BETWEEN CAST($inicio AS DATE) AND CAST($fin AS DATE)
     ";
 

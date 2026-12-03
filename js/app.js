@@ -2533,7 +2533,9 @@ function crearFilaVenta(venta) {
     estado.className =
         venta.estado === "Confirmada"
             ? "insignia insignia-verde"
-            : "insignia insignia-amarilla";
+            : venta.estado === "Anulada"
+                ? "insignia insignia-rojo"
+                : "insignia insignia-amarilla";
 
     estado.textContent = venta.estado;
 
@@ -2557,6 +2559,22 @@ function crearFilaVenta(venta) {
     });
 
     celdaAcciones.appendChild(boton);
+    if (
+        venta.origen === "Manual" &&
+        venta.estado === "Confirmada" &&
+        [1, 2].includes(rolDelUsuarioVending())
+    ) {
+        const botonAnular = document.createElement("button");
+        botonAnular.type = "button";
+        botonAnular.className = "boton-accion accion-peligro";
+        botonAnular.title = "Anular venta";
+        botonAnular.setAttribute("aria-label", `Anular ${venta.numero}`);
+        botonAnular.innerHTML = '<i class="fa-solid fa-ban"></i>';
+        botonAnular.addEventListener("click", () => {
+            anularVentaManualVending(venta);
+        });
+        celdaAcciones.appendChild(botonAnular);
+    }
     fila.appendChild(celdaAcciones);
 
     return fila;
@@ -3336,7 +3354,11 @@ function mostrarDetalleVentaVending(venta) {
         campo("Venta", venta.numero || "-") +
         campo("Tienda", venta.tienda || "-") +
         campo("Método de pago", venta.metodoPago || "-") +
-        campo("Total", formatearMonedaCRC(venta.total));
+        campo("Total", formatearMonedaCRC(venta.total)) +
+        campo("Estado", venta.estado || "Confirmada") +
+        (venta.estado === "Anulada"
+            ? campo("Motivo de anulación", venta.motivoAnulacion || "-")
+            : "");
 
     const productos = Array.isArray(venta.productos)
         ? venta.productos
@@ -3356,6 +3378,110 @@ function mostrarDetalleVentaVending(venta) {
     `).join("");
 
     modal.hidden = false;
+}
+
+async function anularVentaManualVending(venta) {
+    if (!venta || venta.origen !== "Manual" || venta.estado !== "Confirmada") {
+        return;
+    }
+
+    const confirmado = await confirmarVending({
+        titulo: "Anular venta manual",
+        mensaje: `La venta ${venta.numero} será anulada y las unidades vendidas volverán al inventario. Debes indicar el motivo.`,
+        textoConfirmar: "Continuar",
+        textoCancelar: "Cancelar",
+        peligro: true
+    });
+
+    if (!confirmado) {
+        return;
+    }
+
+    let modal = document.getElementById("modalAnularVentaVending");
+    if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "modalAnularVentaVending";
+        modal.className = "modal-producto";
+        modal.hidden = true;
+        modal.innerHTML = `
+            <div class="modal-producto-fondo" data-cerrar-anular-venta></div>
+            <section class="modal-producto-contenido" role="dialog" aria-modal="true" aria-labelledby="tituloAnularVentaVending">
+                <div class="encabezado-modal-venta">
+                    <div>
+                        <h2 id="tituloAnularVentaVending">Motivo de anulación</h2>
+                        <p id="numeroAnularVentaVending"></p>
+                    </div>
+                    <button type="button" class="boton-cerrar-modal" data-cerrar-anular-venta aria-label="Cerrar">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <div class="cuadricula-formulario">
+                    <div class="grupo-formulario campo-completo">
+                        <label for="motivoAnularVentaVending">Motivo</label>
+                        <textarea id="motivoAnularVentaVending" rows="4" maxlength="300" required
+                            placeholder="Explique por qué se anula esta venta"></textarea>
+                    </div>
+                </div>
+                <p id="mensajeAnularVentaVending" class="mensaje-login" aria-live="polite"></p>
+                <div class="acciones-modal-producto">
+                    <button type="button" class="boton boton-borde" data-cerrar-anular-venta>Cancelar</button>
+                    <button type="button" class="boton boton-peligro" id="botonConfirmarAnularVentaVending">
+                        <i class="fa-solid fa-ban"></i> Anular venta
+                    </button>
+                </div>
+            </section>
+        `;
+        document.body.appendChild(modal);
+        modal.querySelectorAll("[data-cerrar-anular-venta]").forEach((elemento) => {
+            elemento.addEventListener("click", () => {
+                modal.hidden = true;
+            });
+        });
+    }
+
+    modal.dataset.idVenta = String(venta.id);
+    modal.querySelector("#numeroAnularVentaVending").textContent = venta.numero;
+    const motivo = modal.querySelector("#motivoAnularVentaVending");
+    const mensaje = modal.querySelector("#mensajeAnularVentaVending");
+    const confirmar = modal.querySelector("#botonConfirmarAnularVentaVending");
+    motivo.value = "";
+    mensaje.textContent = "";
+    mensaje.className = "mensaje-login";
+    modal.hidden = false;
+    motivo.focus();
+
+    confirmar.onclick = async () => {
+        const textoMotivo = motivo.value.trim();
+        if (!textoMotivo) {
+            mensaje.textContent = "Indique el motivo de la anulación.";
+            mensaje.className = "mensaje-login mensaje-error";
+            motivo.focus();
+            return;
+        }
+
+        confirmar.disabled = true;
+        try {
+            await solicitarApiVentas("anular", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    id_venta: Number(modal.dataset.idVenta),
+                    motivo: textoMotivo
+                })
+            });
+            modal.hidden = true;
+            await cargarVentasServidor();
+            mostrarMensajeVentas(
+                `La venta ${venta.numero} fue anulada y el inventario fue revertido.`,
+                "exito"
+            );
+        } catch (error) {
+            mensaje.textContent = error.message;
+            mensaje.className = "mensaje-login mensaje-error";
+        } finally {
+            confirmar.disabled = false;
+        }
+    };
 }
 
 async function cerrarSesionVending(evento) {

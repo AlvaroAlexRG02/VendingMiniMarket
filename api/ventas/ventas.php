@@ -200,6 +200,9 @@ function accionListarVentas(PDO $pdo): void
             v.impuesto,
             v.total,
             v.observaciones,
+            COALESCE(v.estado, 'Confirmada') AS estado,
+            v.fecha_anulacion,
+            v.motivo_anulacion,
             COALESCE(
                 json_agg(
                     json_build_object(
@@ -258,8 +261,10 @@ function accionListarVentas(PDO $pdo): void
             'subtotal' => (float)$fila['subtotal'],
             'impuesto' => (float)$fila['impuesto'],
             'total' => (float)$fila['total'],
-            'estado' => 'Confirmada',
+            'estado' => $fila['estado'] ?: 'Confirmada',
             'observaciones' => $fila['observaciones'] ?? '',
+            'fechaAnulacion' => $fila['fecha_anulacion'],
+            'motivoAnulacion' => $fila['motivo_anulacion'] ?? '',
             'productos' => $productos,
             'productoNombre' => implode(', ', array_column($productos, 'nombre')),
         ];
@@ -562,6 +567,312 @@ function accionRegistrarVenta(PDO $pdo): void
     ], 'Venta registrada correctamente.');
 }
 
+function exigirPuedeAnularVenta(): array
+{
+    $usuario = exigirSesionVenta();
+
+    if (!esAdministrador() && !esGerenteGeneral()) {
+        respuestaVenta(false, null, 'No tiene permisos para anular ventas.', 403);
+    }
+
+    return $usuario;
+}
+
+function accionAnularVenta(PDO $pdo): void
+{
+    $usuario = exigirPuedeAnularVenta();
+
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        respuestaVenta(false, null, 'Método no permitido.', 405);
+    }
+
+    $entrada = entradaVenta();
+    $idVenta = (int)($entrada['id_venta'] ?? 0);
+    $motivo = trim((string)($entrada['motivo'] ?? ''));
+
+    if ($idVenta <= 0) {
+        respuestaVenta(false, null, 'La venta es inválida.', 400);
+    }
+
+    if ($motivo === '') {
+        respuestaVenta(false, null, 'Debe indicar el motivo de la anulación.', 400);
+    }
+
+    if (mb_strlen($motivo, 'UTF-8') > 300) {
+        respuestaVenta(false, null, 'El motivo de anulación excede el límite permitido.', 400);
+    }
+
+    try {
+        $pdo->beginTransaction();
+
+        $columnasSt = $pdo->prepare("
+            SELECT column_name
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'venta_manual'
+              AND column_name IN (
+                  'estado',
+                  'id_usuario_anula',
+                  'fecha_anulacion',
+                  'motivo_anulacion'
+              )
+        ");
+        $columnasSt->execute();
+        $columnas = array_map(
+            static fn(array $fila): string => (string)$fila['column_name'],
+            $columnasSt->fetchAll()
+        );
+
+        $columnasRequeridas = [
+            'estado',
+            'id_usuario_anula',
+            'fecha_anulacion',
+            'motivo_anulacion',
+        ];
+        $faltantes = array_values(array_diff($columnasRequeridas, $columnas));
+        if ($faltantes) {
+            throw new DomainException(
+                'La base de datos no incluye la migración de anulación. Ejecute nuevamente basededatos/Ventas.sql.'
+            );
+        }
+
+        $ventaSt = $pdo->prepare("
+            SELECT
+                v.id_venta, v.id_tienda, v.id_ubicacion, v.id_usuario,
+                v.fecha, v.metodo_pago, v.referencia_sinpe,
+                v.subtotal, v.impuesto, v.total, v.observaciones,
+                COALESCE(v.estado, 'Confirmada') AS estado
+            FROM venta_manual v
+            WHERE v.id_venta = :venta
+            FOR UPDATE
+        ");
+        $ventaSt->execute([':venta' => $idVenta]);
+        $venta = $ventaSt->fetch();
+
+        if (!$venta) {
+            throw new DomainException('La venta manual no existe.');
+        }
+
+        if ($venta['estado'] === 'Anulada') {
+            throw new DomainException('Esta venta ya está anulada.');
+        }
+
+        exigirOperarEnUbicacion($pdo, (int)$venta['id_tienda']);
+
+        $detalleSt = $pdo->prepare("
+            SELECT id_producto, cantidad
+            FROM venta_manual_detalle
+            WHERE id_venta = :venta
+            ORDER BY id_producto
+        ");
+        $detalleSt->execute([':venta' => $idVenta]);
+        $detalles = $detalleSt->fetchAll();
+
+        if (!$detalles) {
+            throw new DomainException('La venta no tiene productos que revertir.');
+        }
+
+        $observacionesMovimiento = 'Anulación de venta manual VM-' .
+            str_pad((string)$idVenta, 6, '0', STR_PAD_LEFT) . '. Motivo: ' . $motivo;
+
+        $movimientoSt = $pdo->prepare("
+            INSERT INTO movimiento_inventario
+                (id_usuario, id_ubicacion_destino, tipo_movimiento, motivo, observaciones,
+                 estado, id_usuario_autoriza, fecha_confirmacion, fecha_autorizacion)
+            VALUES
+                (:usuario, :ubicacion, 'ENTRADA', 'Anulación de venta manual', :observaciones,
+                 'CONFIRMADO', :autorizador, NOW(), NOW())
+            RETURNING id_movimiento
+        ");
+        $movimientoSt->execute([
+            ':usuario' => (int)$usuario['id_usuario'],
+            ':ubicacion' => (int)$venta['id_ubicacion'],
+            ':observaciones' => $observacionesMovimiento,
+            ':autorizador' => (int)$usuario['id_usuario'],
+        ]);
+        $idMovimiento = (int)$movimientoSt->fetchColumn();
+
+        $existenciaSt = $pdo->prepare("
+            SELECT id_existencia, cantidad
+            FROM existencia
+            WHERE id_ubicacion = :ubicacion
+              AND id_producto = :producto
+            FOR UPDATE
+        ");
+        $actualizarExistenciaSt = $pdo->prepare("
+            UPDATE existencia
+            SET cantidad = :cantidad, fecha_actualizacion = NOW()
+            WHERE id_existencia = :id
+        ");
+        $crearExistenciaSt = $pdo->prepare("
+            INSERT INTO existencia
+                (id_ubicacion, id_producto, cantidad, stock_minimo, fecha_actualizacion)
+            VALUES
+                (:ubicacion, :producto, :cantidad, 0, NOW())
+        ");
+        $detalleMovimientoSt = $pdo->prepare("
+            INSERT INTO detalle_movimiento
+                (id_movimiento, id_producto, cantidad,
+                 saldo_destino_anterior, saldo_destino_resultante)
+            VALUES
+                (:movimiento, :producto, :cantidad, :anterior, :resultante)
+        ");
+
+        $productosRevertidos = [];
+        foreach ($detalles as $detalle) {
+            $idProducto = (int)$detalle['id_producto'];
+            $cantidad = (int)$detalle['cantidad'];
+
+            $existenciaSt->execute([
+                ':ubicacion' => (int)$venta['id_ubicacion'],
+                ':producto' => $idProducto,
+            ]);
+            $existencia = $existenciaSt->fetch();
+            $cantidadAnterior = $existencia ? (int)$existencia['cantidad'] : 0;
+            $cantidadResultante = $cantidadAnterior + $cantidad;
+
+            if ($existencia) {
+                $actualizarExistenciaSt->execute([
+                    ':cantidad' => $cantidadResultante,
+                    ':id' => (int)$existencia['id_existencia'],
+                ]);
+            } else {
+                $crearExistenciaSt->execute([
+                    ':ubicacion' => (int)$venta['id_ubicacion'],
+                    ':producto' => $idProducto,
+                    ':cantidad' => $cantidadResultante,
+                ]);
+            }
+
+            $detalleMovimientoSt->execute([
+                ':movimiento' => $idMovimiento,
+                ':producto' => $idProducto,
+                ':cantidad' => $cantidad,
+                ':anterior' => $cantidadAnterior,
+                ':resultante' => $cantidadResultante,
+            ]);
+
+            $productosRevertidos[] = [
+                'id_producto' => $idProducto,
+                'cantidad' => $cantidad,
+                'stock_anterior' => $cantidadAnterior,
+                'stock_resultante' => $cantidadResultante,
+            ];
+        }
+
+        $observacionesVenta = trim((string)$venta['observaciones']) !== ''
+            ? $venta['observaciones'] . "\n\nMotivo de anulación: " . $motivo
+            : 'Motivo de anulación: ' . $motivo;
+
+        $actualizarVentaSt = $pdo->prepare("
+            UPDATE venta_manual
+            SET estado = 'Anulada',
+                id_usuario_anula = :usuario,
+                fecha_anulacion = NOW(),
+                motivo_anulacion = :motivo,
+                observaciones = :observaciones
+            WHERE id_venta = :venta
+              AND COALESCE(estado, 'Confirmada') = 'Confirmada'
+        ");
+        $actualizarVentaSt->execute([
+            ':usuario' => (int)$usuario['id_usuario'],
+            ':motivo' => $motivo,
+            ':observaciones' => $observacionesVenta,
+            ':venta' => $idVenta,
+        ]);
+
+        if ($actualizarVentaSt->rowCount() !== 1) {
+            throw new DomainException('La venta cambió de estado mientras se procesaba la anulación.');
+        }
+
+        registrarOperacion($pdo, 'VENTA_MANUAL', 'ANULAR', (int)$venta['id_tienda'], [
+            'id_venta' => $idVenta,
+            'estado' => 'Confirmada',
+            'total' => (float)$venta['total'],
+        ], [
+            'id_venta' => $idVenta,
+            'estado' => 'Anulada',
+            'motivo' => $motivo,
+            'id_movimiento_reversion' => $idMovimiento,
+            'productos_revertidos' => $productosRevertidos,
+        ]);
+
+        $pdo->commit();
+    } catch (DomainException $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        respuestaVenta(false, null, $e->getMessage(), 409);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        if ($mensajeCierre = mensajeDiaCerrado($e)) {
+            respuestaVenta(false, null, $mensajeCierre, 423);
+        }
+        error_log('[ventas-anular] ' . $e->getMessage());
+
+        $codigo = (string)$e->getCode();
+        if ($codigo === '42703') {
+            respuestaVenta(
+                false,
+                null,
+                'La base de datos no tiene las columnas requeridas para anular ventas. Ejecute basededatos/Ventas.sql.',
+                409
+            );
+        }
+        if ($codigo === '42P01') {
+            respuestaVenta(
+                false,
+                null,
+                'Falta una tabla requerida por la anulación de ventas.',
+                409
+            );
+        }
+        if ($codigo === '23514') {
+            respuestaVenta(
+                false,
+                null,
+                'La base de datos rechaza el estado o los datos de anulación. Ejecute nuevamente basededatos/Ventas.sql.',
+                409
+            );
+        }
+        if ($codigo === '23503') {
+            respuestaVenta(
+                false,
+                null,
+                'La anulación se relaciona con un registro que no existe.',
+                409
+            );
+        }
+
+        $esLocal = in_array(
+            $_SERVER['REMOTE_ADDR'] ?? '',
+            ['127.0.0.1', '::1'],
+            true
+        );
+        if ($esLocal && esAdministrador()) {
+            $detalle = trim((string)$e->getMessage());
+            if ($detalle !== '') {
+                respuestaVenta(
+                    false,
+                    null,
+                    'No fue posible anular la venta: ' . mb_substr($detalle, 0, 300, 'UTF-8'),
+                    500
+                );
+            }
+        }
+
+        respuestaVenta(false, null, 'No fue posible anular la venta. Intente nuevamente.', 500);
+    }
+
+    respuestaVenta(true, [
+        'id' => $idVenta,
+        'estado' => 'Anulada',
+        'motivoAnulacion' => $motivo,
+    ], 'Venta anulada correctamente. El inventario fue revertido.');
+}
+
 $pdo = $pdo ?? null;
 if (!$pdo instanceof PDO) {
     respuestaVenta(false, null, 'No fue posible conectar con la base de datos.', 500);
@@ -582,6 +893,9 @@ try {
             break;
         case 'registrar':
             accionRegistrarVenta($pdo);
+            break;
+        case 'anular':
+            accionAnularVenta($pdo);
             break;
         default:
             respuestaVenta(false, null, 'Acción no reconocida.', 404);
