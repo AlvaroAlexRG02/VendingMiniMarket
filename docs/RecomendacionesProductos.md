@@ -94,8 +94,18 @@ El botón **Analizar ahora** sigue disponible, pero además existe un disparador
   - Secret de repositorio `RECOMENDACIONES_CRON_TOKEN` en GitHub (Settings → Secrets and variables → Actions).
 - Las recomendaciones y alternativas generadas automáticamente quedan auditadas igual que las manuales; el historial de cada una indica "Generada automáticamente...".
 
+## Seguimiento tras aceptar (HU-56.3)
+
+Al aceptar una recomendación de baja rotación o una alternativa (estado `ACEPTADA`), el sistema crea automáticamente una **Incidencia** (`public.incidencia`, `modulo_afectado = "Recomendaciones"`) con una descripción generada a partir de los datos de la recomendación, para que alguien le dé seguimiento manual. No genera pedidos, ajustes de inventario ni modifica catálogo o precios: es solo una tarea de revisión.
+
+Para que no se confunda con un error reportado por un usuario, la columna `origen` (agregada por `basededatos/Incidencias.sql`, `ADD COLUMN IF NOT EXISTS`) distingue:
+- `MANUAL`: incidencias reportadas por un usuario (valor por defecto).
+- `RECOMENDACION`: creadas automáticamente desde este módulo.
+
+La pantalla de Incidencias (`incidencias/incidencias.js`) resalta las filas con `origen = "RECOMENDACION"` con el ícono de varita (mismo tono que el menú de Recomendaciones), texto en negrita y una franja de fondo sutil.
+
 ## Pendiente antes de considerar completas las HU
 
 - Decidir cómo actualizar recomendaciones (y sus alternativas) ya generadas cuando cambien las ventas o el umbral después de su creación.
-- Definir acciones de seguimiento posteriores a una decisión aceptada (de la recomendación o de su alternativa): generar pedido, ajuste de inventario o tarea de revisión según el tipo (HU-56.3). Actualmente ninguna decisión ejecuta acciones automáticas; las tablas `pedido`/`pedido_detalle` ya existen y podrían reutilizarse para esto.
+- Evaluar si, además de la incidencia de seguimiento (ver sección anterior), conviene ofrecer generar un pedido o un ajuste de inventario directamente desde la decisión; las tablas `pedido`/`pedido_detalle` ya existen y podrían reutilizarse para esto.
 - Probar el ciclo completo contra la base de datos objetivo con datos reales de uso diario, incluida una llamada real a Groq con una clave configurada.

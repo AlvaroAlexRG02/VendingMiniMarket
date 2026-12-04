@@ -98,6 +98,27 @@ function auditarRecomendacion(
     ]);
 }
 
+/**
+ * HU-56.3: al aceptar una recomendación de baja rotación o una alternativa,
+ * deja una tarea de seguimiento en el módulo de Incidencias para que alguien
+ * la revise manualmente. No modifica catálogo, inventario, precios ni
+ * compras. origen = 'RECOMENDACION' (columna agregada por
+ * basededatos/Incidencias.sql) permite que la pantalla de Incidencias la
+ * muestre distinta de un error reportado por un usuario.
+ */
+function crearIncidenciaDesdeRecomendacion(PDO $pdo, int $idUsuario, string $descripcion): void
+{
+    $pdo->prepare("
+        INSERT INTO public.incidencia
+            (id_usuario, descripcion, modulo_afectado, prioridad, estado, origen)
+        VALUES
+            (:usuario, :descripcion, 'Recomendaciones', 'MEDIA', 'ABIERTA', 'RECOMENDACION')
+    ")->execute([
+        ':usuario' => $idUsuario,
+        ':descripcion' => $descripcion,
+    ]);
+}
+
 function leerConfiguracionRecomendaciones(PDO $pdo): array
 {
     $fila = $pdo->query("
@@ -782,10 +803,13 @@ function cambiarEstadoRecomendacion(PDO $pdo, int $idUsuario, array $entrada): v
     $pdo->beginTransaction();
     try {
         $consulta = $pdo->prepare("
-            SELECT id_tienda, estado
-            FROM public.recomendacion_producto
-            WHERE id_recomendacion = :id
-            FOR UPDATE
+            SELECT r.id_tienda, r.estado, r.unidades_vendidas, r.umbral_unidades,
+                   p.nombre AS producto, t.nombre AS tienda
+            FROM public.recomendacion_producto r
+            JOIN public.producto p ON p.id_producto = r.id_producto
+            JOIN public.tienda t ON t.id_tienda = r.id_tienda
+            WHERE r.id_recomendacion = :id
+            FOR UPDATE OF r
         ");
         $consulta->execute([':id' => $idRecomendacion]);
         $actual = $consulta->fetch();
@@ -841,6 +865,17 @@ function cambiarEstadoRecomendacion(PDO $pdo, int $idUsuario, array $entrada): v
                 'comentario' => $comentario !== '' ? $comentario : null,
             ]
         );
+
+        if ($estadoNuevo === 'ACEPTADA') {
+            crearIncidenciaDesdeRecomendacion(
+                $pdo,
+                $idUsuario,
+                "Recomendación de baja rotación aceptada (#{$idRecomendacion}): \"{$actual['producto']}\" vendió "
+                . "{$actual['unidades_vendidas']} unidad(es) en {$actual['tienda']} (umbral: {$actual['umbral_unidades']}). "
+                . 'Evaluar si debe reducirse, sustituirse o eliminarse.'
+            );
+        }
+
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
@@ -872,9 +907,14 @@ function decidirAlternativa(PDO $pdo, int $idUsuario, array $entrada): void
     $pdo->beginTransaction();
     try {
         $consulta = $pdo->prepare("
-            SELECT a.estado, r.id_tienda
+            SELECT a.estado, r.id_tienda, r.unidades_vendidas AS unidades_original,
+                   a.unidades_vendidas_sugerido, po.nombre AS producto_original,
+                   ps.nombre AS producto_sugerido, t.nombre AS tienda
             FROM public.recomendacion_producto_alternativa a
             JOIN public.recomendacion_producto r ON r.id_recomendacion = a.id_recomendacion
+            JOIN public.producto po ON po.id_producto = r.id_producto
+            JOIN public.producto ps ON ps.id_producto = a.id_producto_sugerido
+            JOIN public.tienda t ON t.id_tienda = r.id_tienda
             WHERE a.id_alternativa = :id
             FOR UPDATE OF a
         ");
@@ -931,6 +971,17 @@ function decidirAlternativa(PDO $pdo, int $idUsuario, array $entrada): void
                 'comentario' => $comentario !== '' ? $comentario : null,
             ]
         );
+
+        if ($estadoNuevo === 'ACEPTADA') {
+            crearIncidenciaDesdeRecomendacion(
+                $pdo,
+                $idUsuario,
+                "Alternativa de producto aceptada (#{$idAlternativa}): considerar aumentar el surtido de "
+                . "\"{$actual['producto_sugerido']}\" en {$actual['tienda']} en lugar de \"{$actual['producto_original']}\" "
+                . "(rotación {$actual['unidades_vendidas_sugerido']} vs {$actual['unidades_original']} unidades)."
+            );
+        }
+
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {

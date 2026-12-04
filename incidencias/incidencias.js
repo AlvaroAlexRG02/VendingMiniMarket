@@ -247,18 +247,33 @@ document.addEventListener("DOMContentLoaded", () => {
                         incidencia.apellido || ""
                     }`.trim();
 
+                // HU-56.3: las incidencias que el módulo de Recomendaciones
+                // crea al aceptar una sugerencia traen origen="RECOMENDACION"
+                // (vs. "MANUAL" para las que reporta un usuario). Se marcan
+                // distinto para que no se confundan con un error reportado.
+                const esSugerencia =
+                    incidencia.origen === "RECOMENDACION";
 
                 return `
-                    <tr>
+                    <tr class="${esSugerencia ? "fila-incidencia-sugerencia" : ""}">
 
                         <td>
                             ${incidencia.id_incidencia}
                         </td>
 
                         <td>
-                            ${escapeHtml(
-                                incidencia.descripcion
-                            )}
+                            ${esSugerencia ? `
+                                <i
+                                    class="fa-solid fa-wand-magic-sparkles icono-incidencia-sugerencia"
+                                    title="Generada automáticamente desde Recomendaciones"
+                                    aria-hidden="true"
+                                ></i>
+                            ` : ""}
+                            <span class="${esSugerencia ? "texto-incidencia-sugerencia" : ""}">
+                                ${escapeHtml(
+                                    incidencia.descripcion
+                                )}
+                            </span>
                         </td>
 
                         <td>

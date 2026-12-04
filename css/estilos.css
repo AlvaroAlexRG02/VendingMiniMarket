@@ -1074,6 +1074,26 @@ body.pagina-app {
 .insignia-morado { background: var(--morado-claro); color: var(--morado); }
 .insignia-gris { background: #eef0f5; color: var(--texto-secundario); }
 
+/*
+ * HU-56.3: distingue, en la tabla de Incidencias, las filas que el módulo
+ * de Recomendaciones crea automáticamente al aceptar una sugerencia de
+ * las que reporta un usuario manualmente. Mismo tono (--teal) que usa el
+ * ícono de Recomendaciones en el menú lateral, para que se reconozca de
+ * un vistazo que no es un error reportado.
+ */
+.fila-incidencia-sugerencia {
+    background: linear-gradient(90deg, rgba(45, 212, 191, 0.08), transparent 55%);
+}
+
+.icono-incidencia-sugerencia {
+    color: var(--teal-oscuro);
+    margin-right: 6px;
+}
+
+.texto-incidencia-sugerencia {
+    font-weight: 700;
+}
+
 /* --- Botones generales --- */
 .boton {
     display: inline-flex;

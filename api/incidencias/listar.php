@@ -51,6 +51,7 @@ try {
             i.seguimiento,
             i.fecha_registro,
             i.fecha_actualizacion,
+            i.origen,
             u.nombre,
             u.apellido
         FROM incidencia i
