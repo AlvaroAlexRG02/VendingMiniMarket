@@ -8,6 +8,12 @@
  *                                      (pueden filtrar por tienda), con utilidad estimada.
  *   Encargado / Dependiente         -> solo la informacion de su ubicacion autorizada.
  *
+ * Idea de diseño: el dashboard muestra primero lo urgente, en el bloque
+ * "Requiere atención" (campo `urgente` de la respuesta):
+ *   - Existencias negativas (todos los roles, en sus tiendas).
+ *   - Último respaldo fallido (solo Administrador / Gerente General).
+ *   - Ventas sin costo registrado en los últimos 7 días (solo Administrador / Gerente General).
+ *
  * accion=resumen&id_tienda=&fecha=YYYY-MM-DD
  */
 
@@ -72,6 +78,7 @@ function accionResumen(PDO $pdo): void
             'inventario' => ['criticos' => 0, 'agotados' => 0, 'bajo_minimo' => 0, 'negativos' => 0],
             'alertas' => ['pendientes' => 0],
             'movimientos' => ['total' => 0, 'ultimos' => []],
+            'urgente' => [],
         ]);
     }
 
@@ -101,11 +108,25 @@ function accionResumen(PDO $pdo): void
     $filtroMovB = "(m.fecha_movimiento AT TIME ZONE '$zona')::date = CAST($fechaMovB AS DATE)
                    AND (m.id_ubicacion_origen IN ($ubicaciones) OR m.id_ubicacion_destino IN ($ubicaciones))";
 
+    /*
+     * Último respaldo (no depende de la tienda). Solo lo ven Administrador y
+     * Gerente General, que son los roles con acceso al módulo de respaldos.
+     */
+    $sqlRespaldo = $consolidado
+        ? "(SELECT row_to_json(r) FROM (
+               SELECT estado, tipo, fecha_inicio, observaciones
+               FROM respaldo
+               ORDER BY fecha_inicio DESC, id_respaldo DESC
+               LIMIT 1
+           ) r)"
+        : 'NULL';
+
     $st = $pdo->prepare("
         WITH lineas AS ($lineas),
         agregada AS (
             SELECT fecha, id_tienda, COUNT(DISTINCT fuente || id_venta) AS ventas, SUM(cantidad) AS unidades,
-                   SUM(subtotal) AS subtotal, SUM(total) AS total, SUM(costo_total) AS costo
+                   SUM(subtotal) AS subtotal, SUM(total) AS total, SUM(costo_total) AS costo,
+                   COUNT(*) FILTER (WHERE sin_costo) AS sin_costo
             FROM lineas GROUP BY fecha, id_tienda
         )
         SELECT
@@ -122,6 +143,19 @@ function accionResumen(PDO $pdo): void
                JOIN ubicacion_inventario u ON u.id_ubicacion = e.id_ubicacion AND u.estado = TRUE
                JOIN producto p ON p.id_producto = e.id_producto AND p.estado = TRUE
               WHERE u.id_tienda IN ($lista) AND e.cantidad < 0) AS negativos,
+            (
+                SELECT COALESCE(json_agg(neg), '[]'::json) FROM (
+                    SELECT p.nombre AS producto, t.nombre AS tienda, u.nombre AS ubicacion, e.cantidad
+                    FROM existencia e
+                    JOIN ubicacion_inventario u ON u.id_ubicacion = e.id_ubicacion AND u.estado = TRUE
+                    JOIN tienda t ON t.id_tienda = u.id_tienda
+                    JOIN producto p ON p.id_producto = e.id_producto AND p.estado = TRUE
+                    WHERE u.id_tienda IN ($lista) AND e.cantidad < 0
+                    ORDER BY e.cantidad ASC, p.nombre
+                    LIMIT 3
+                ) neg
+            ) AS negativos_json,
+            $sqlRespaldo AS respaldo_json,
             (SELECT COUNT(*) FROM alerta_inventario a
                JOIN ubicacion_inventario u ON u.id_ubicacion = a.id_ubicacion
               WHERE a.estado = 'PENDIENTE' AND u.id_tienda IN ($lista)) AS alertas,
@@ -148,10 +182,12 @@ function accionResumen(PDO $pdo): void
     $ventas = ['total' => 0.0, 'subtotal' => 0.0, 'unidades' => 0.0, 'ventas' => 0.0, 'costo' => 0.0];
     $ventasPorTienda = [];
     $ingresosPorDia = [];
+    $lineasSinCosto = 0;
 
-    foreach (numerico(json_decode($fila['ventas_json'], true) ?: [], ['ventas', 'unidades', 'subtotal', 'total', 'costo']) as $filaVenta) {
+    foreach (numerico(json_decode($fila['ventas_json'], true) ?: [], ['ventas', 'unidades', 'subtotal', 'total', 'costo', 'sin_costo']) as $filaVenta) {
         $dia = substr((string)$filaVenta['fecha'], 0, 10);
         $ingresosPorDia[$dia] = ($ingresosPorDia[$dia] ?? 0.0) + $filaVenta['subtotal'];
+        $lineasSinCosto += (int)$filaVenta['sin_costo'];
 
         if ($dia !== $fecha) {
             continue;
@@ -212,7 +248,18 @@ function accionResumen(PDO $pdo): void
         ];
     }, json_decode($fila['ultimos_json'], true) ?: []);
 
+    $urgente = construirUrgente(
+        $inv['negativos'],
+        json_decode((string)$fila['negativos_json'], true) ?: [],
+        $consolidado ? json_decode((string)($fila['respaldo_json'] ?? ''), true) : null,
+        $consolidado ? $lineasSinCosto : 0,
+        $consolidado,
+        $inicioTendencia,
+        $fecha
+    );
+
     respuesta(true, $base + [
+        'urgente'     => $urgente,
         'ventas'      => $ventas,
         'utilidad'    => $utilidad,
         'por_tienda'  => $porTienda,
@@ -221,6 +268,71 @@ function accionResumen(PDO $pdo): void
         'alertas'     => ['pendientes' => $alertasPendientes],
         'movimientos' => ['total' => $totalMov, 'ultimos' => $ultimos],
     ]);
+}
+
+/**
+ * Arma la lista de asuntos urgentes, de mayor a menor gravedad. Cada asunto
+ * trae lo necesario para dibujarlo: nivel (rojo / naranja), título, detalle
+ * y a dónde ir para resolverlo.
+ */
+function construirUrgente(int $negativos, array $ejemplosNegativos, ?array $respaldo, int $sinCosto, bool $consolidado, string $desde, string $hasta): array
+{
+    $urgente = [];
+    $puedeVerReportes = usuarioTieneRol([1, 2, 3]);
+
+    if ($negativos > 0) {
+        $ejemplos = array_map(
+            // Si el nombre de la ubicación ya incluye la tienda, no se repite.
+            fn ($e) => "{$e['producto']} (" .
+                (stripos((string)$e['ubicacion'], (string)$e['tienda']) !== false ? $e['ubicacion'] : "{$e['tienda']} · {$e['ubicacion']}") .
+                "): {$e['cantidad']}",
+            $ejemplosNegativos
+        );
+        $resto = $negativos - count($ejemplos);
+
+        $urgente[] = [
+            'clave'   => 'negativos',
+            'nivel'   => 'rojo',
+            'icono'   => 'fa-solid fa-arrow-trend-down',
+            'titulo'  => $negativos === 1 ? '1 existencia en negativo' : "$negativos existencias en negativo",
+            'detalle' => implode(' · ', $ejemplos) . ($resto > 0 ? " y $resto más" : '') .
+                         '. Hay salidas registradas sin stock: revise entradas o ajustes pendientes.',
+            'enlace'  => $puedeVerReportes
+                ? '../reportes/reportes.php?reporte=inventario&estado=NEGATIVO'
+                : '../inventario/inventario.php',
+            'accion'  => 'Revisar existencias',
+        ];
+    }
+
+    if ($consolidado && $respaldo && ($respaldo['estado'] ?? '') === 'FALLIDO') {
+        $tipo = ($respaldo['tipo'] ?? '') === 'AUTOMATICO' ? 'automático' : 'manual';
+
+        $urgente[] = [
+            'clave'   => 'respaldo',
+            'nivel'   => 'rojo',
+            'icono'   => 'fa-solid fa-database',
+            'titulo'  => 'El último respaldo falló',
+            'detalle' => "Respaldo $tipo del " . fechaHoraCostaRica($respaldo['fecha_inicio'] ?? null) .
+                         '. La información no está protegida hasta que se genere un respaldo exitoso.',
+            'enlace'  => '../respaldo/respaldo.php',
+            'accion'  => 'Ir a respaldos',
+        ];
+    }
+
+    if ($consolidado && $sinCosto > 0) {
+        $urgente[] = [
+            'clave'   => 'sin_costo',
+            'nivel'   => 'naranja',
+            'icono'   => 'fa-solid fa-tag',
+            'titulo'  => $sinCosto === 1 ? '1 línea vendida sin costo' : "$sinCosto líneas vendidas sin costo",
+            'detalle' => 'Entre el ' . date('d/m', strtotime($desde)) . ' y el ' . date('d/m', strtotime($hasta)) .
+                         ' se vendieron productos sin costo registrado: la utilidad sale sobrevalorada. Registre el costo en Precios por tienda.',
+            'enlace'  => '../reportes/reportes.php?reporte=utilidad',
+            'accion'  => 'Ver utilidad',
+        ];
+    }
+
+    return $urgente;
 }
 
 $accion = (string)($_GET['accion'] ?? 'resumen');

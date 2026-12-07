@@ -167,6 +167,25 @@ header("Expires: 0");
             </div>
 
             <!-- ==========================================
+                 REQUIERE ATENCIÓN (lo urgente primero)
+                 Lo llena js/dashboard.js con el campo "urgente" de la API:
+                 existencias negativas, respaldo fallido y ventas sin costo.
+            =========================================== -->
+
+            <section class="panel-urgente" id="panelUrgenteDashboard" aria-labelledby="tituloUrgenteDashboard" aria-live="polite">
+                <div class="panel-urgente-encabezado">
+                    <h2 id="tituloUrgenteDashboard">
+                        <i class="fa-solid fa-bell"></i>
+                        Requiere atención
+                    </h2>
+                    <span class="panel-urgente-contador" id="contadorUrgenteDashboard" hidden></span>
+                </div>
+                <div class="lista-urgente" id="listaUrgenteDashboard">
+                    <div class="urgente-cargando">Revisando el estado del sistema…</div>
+                </div>
+            </section>
+
+            <!-- ==========================================
                  TARJETAS ESTADÍSTICAS
             =========================================== -->
 
@@ -416,7 +435,7 @@ header("Expires: 0");
     <script src="../js/paginador.js"></script>
     <script src="../js/app.js"></script>
     <script src="../js/vending-comun.js"></script>
-    <script src="../js/dashboard.js"></script>
+    <script src="../js/dashboard.js?v=20261206-1"></script>
 
 </body>
 </html>

@@ -122,9 +122,56 @@
                </div>`;
     }
 
+    /*
+     * "Requiere atención": lo urgente va primero en el dashboard.
+     * La API ya entrega los asuntos ordenados de mayor a menor gravedad.
+     */
+    function dibujarUrgente(urgente, consolidado) {
+        const lista = $('listaUrgenteDashboard');
+        const panel = $('panelUrgenteDashboard');
+        const contador = $('contadorUrgenteDashboard');
+        if (!lista || !panel) return;
+
+        const asuntos = Array.isArray(urgente) ? urgente : [];
+        panel.classList.toggle('sin-pendientes', !asuntos.length);
+
+        if (contador) {
+            contador.hidden = !asuntos.length;
+            contador.textContent = asuntos.length === 1 ? '1 asunto' : `${asuntos.length} asuntos`;
+        }
+
+        if (!asuntos.length) {
+            lista.innerHTML = `
+                <div class="urgente-ok">
+                    <i class="fa-regular fa-circle-check"></i>
+                    <div>
+                        <strong>Todo en orden</strong>
+                        <span>${consolidado
+                            ? 'Sin existencias negativas, respaldos fallidos ni ventas sin costo.'
+                            : 'Sin existencias negativas en tu ubicación.'}</span>
+                    </div>
+                </div>`;
+            return;
+        }
+
+        lista.innerHTML = asuntos.map((a) => `
+            <article class="item-urgente urgente-${escapar(a.nivel)}">
+                <div class="item-urgente-icono"><i class="${escapar(a.icono)}"></i></div>
+                <div class="item-urgente-texto">
+                    <strong>${escapar(a.titulo)}</strong>
+                    <span>${escapar(a.detalle)}</span>
+                </div>
+                <a class="boton boton-borde item-urgente-accion" href="${escapar(a.enlace)}">
+                    ${escapar(a.accion)}
+                    <i class="fa-solid fa-chevron-right"></i>
+                </a>
+            </article>`).join('');
+    }
+
     function dibujar(datos) {
         const v = datos.ventas;
         actualizarSubtitulo();
+        dibujarUrgente(datos.urgente, datos.consolidado);
 
         texto('totalVentasDashboard', moneda(v.total));
         texto('detalleVentasDashboard', `${entero(v.unidades)} unidad(es) · ${entero(v.ventas)} venta(s) confirmada(s)`);
@@ -161,6 +208,8 @@
         } catch (error) {
             if (numero !== secuencia) return;
             texto('mensajeBienvenidaDashboard', error.message);
+            const lista = $('listaUrgenteDashboard');
+            if (lista) lista.innerHTML = `<div class="urgente-cargando">${escapar(error.message)}</div>`;
         }
     }
 

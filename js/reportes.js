@@ -17,27 +17,32 @@
         ventas: {
             titulo: 'Ventas por tienda y periodo',
             descripcion: 'Compara el desempeño comercial de cada punto de venta.',
-            filtros: ['tienda', 'periodo', 'proveedor', 'productos']
+            filtros: ['tienda', 'periodo', 'proveedor', 'productos'],
+            ayuda: 'Elige la tienda, el periodo y, si quieres, un proveedor o productos; el reporte se actualiza solo.'
         },
         utilidad: {
             titulo: 'Utilidad bruta estimada',
             descripcion: 'Ingresos por ventas confirmadas menos el costo de los productos vendidos.',
-            filtros: ['tienda', 'periodo', 'proveedor', 'productos']
+            filtros: ['tienda', 'periodo', 'proveedor', 'productos'],
+            ayuda: 'Elige la tienda, el periodo y, si quieres, un proveedor o productos; el reporte se actualiza solo.'
         },
         inventario: {
             titulo: 'Inventario por ubicación',
             descripcion: 'Existencias actuales por tienda, bodega y exhibición, con los productos críticos primero.',
-            filtros: ['tienda', 'proveedor', 'productos', 'estado']
+            filtros: ['tienda', 'proveedor', 'productos', 'estado'],
+            ayuda: 'Muestra las existencias de hoy, por eso no usa fechas. Filtra por tienda, proveedor, productos o estado del stock.'
         },
         rotacion: {
             titulo: 'Rotación, bajas y pérdidas',
             descripcion: 'Lo que más y menos se vende, y el valor estimado de lo que se pierde.',
-            filtros: ['tienda', 'periodo', 'proveedor', 'productos']
+            filtros: ['tienda', 'periodo', 'proveedor', 'productos'],
+            ayuda: 'Elige la tienda, el periodo y, si quieres, un proveedor o productos; el reporte se actualiza solo.'
         },
         cierre: {
             titulo: 'Cierre operativo diario',
             descripcion: 'Consolida ventas, movimientos, diferencias y alertas del día y bloquea cambios posteriores.',
-            filtros: ['tienda', 'dia']
+            filtros: ['tienda', 'dia'],
+            ayuda: 'Elige la tienda y el día; pulsa Actualizar para ver el cierre.'
         }
     };
 
@@ -673,15 +678,21 @@
 
     /* ---------- filtros ---------- */
 
+    /**
+     * Solo se envían los filtros que usa la pestaña actual: un valor que quedó
+     * elegido en otra pestaña (y ahora está oculto) no afecta el reporte.
+     */
     function leerFiltros() {
+        const usa = (filtro) => REPORTES[tipoActual].filtros.includes(filtro);
+
         return {
             id_tiendas: valoresSelector('tiendaReporte').join(','),
             id_tienda: idTiendaUnica(),
-            fecha_inicio: $('fechaInicioReporte').value,
-            fecha_fin: $('fechaFinReporte').value,
-            ids_proveedores: valoresSelector('proveedorReporte').join(','),
-            ids_productos: valoresSelector('productosReporte').join(','),
-            estado: $('estadoReporte').value
+            fecha_inicio: usa('periodo') ? $('fechaInicioReporte').value : '',
+            fecha_fin: usa('periodo') ? $('fechaFinReporte').value : '',
+            ids_proveedores: usa('proveedor') ? valoresSelector('proveedorReporte').join(',') : '',
+            ids_productos: usa('productos') ? valoresSelector('productosReporte').join(',') : '',
+            estado: usa('estado') ? $('estadoReporte').value : ''
         };
     }
 
@@ -862,9 +873,7 @@
         });
 
         $('tituloFiltrosReporte').textContent = REPORTES[tipoActual].titulo;
-        $('descripcionFiltrosReporte').textContent = tipoActual === 'cierre'
-            ? 'Elige la tienda y el día; pulsa Actualizar para ver el cierre.'
-            : 'Elige el periodo y la tienda; el reporte se actualiza solo al cambiar los filtros.';
+        $('descripcionFiltrosReporte').textContent = REPORTES[tipoActual].ayuda;
         marcarAtajo();
         mostrarVista('reportes');
     }
@@ -1180,6 +1189,12 @@
         const pedido = new URLSearchParams(window.location.search).get('reporte');
         if (pedido && REPORTES[pedido] && !(pedido === 'utilidad' && !catalogos.puede_ver_utilidad)) {
             tipoActual = pedido;
+        }
+
+        // Acceso directo desde el dashboard: reportes.php?reporte=inventario&estado=NEGATIVO
+        const estadoPedido = new URLSearchParams(window.location.search).get('estado');
+        if (estadoPedido && [...$('estadoReporte').options].some((o) => o.value === estadoPedido)) {
+            $('estadoReporte').value = estadoPedido;
         }
 
         actualizarFiltrosVisibles();
