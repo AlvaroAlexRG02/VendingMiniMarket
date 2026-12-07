@@ -5457,3 +5457,162 @@ a.tarjeta-enlace:focus-visible {
         transform: rotate(90deg);
     }
 }
+
+/* ==========================================================
+   DASHBOARD — "REQUIERE ATENCIÓN" (lo urgente primero)
+   Existencias negativas, respaldo fallido y ventas sin costo.
+========================================================== */
+
+.panel-urgente {
+    margin-bottom: 8px;
+    padding: 18px 20px;
+    border: 1px solid #fecaca;
+    border-left: 5px solid var(--rojo);
+    border-radius: var(--radio);
+    background: #fff;
+    box-shadow: var(--sombra);
+}
+
+.panel-urgente.sin-pendientes {
+    border-color: #bbf7d0;
+    border-left-color: var(--verde);
+}
+
+.panel-urgente-encabezado {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.panel-urgente-encabezado h2 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0;
+    color: var(--azul-marino);
+    font-size: 17px;
+}
+
+.panel-urgente-encabezado h2 i {
+    color: var(--rojo);
+}
+
+.panel-urgente.sin-pendientes .panel-urgente-encabezado h2 i {
+    color: var(--verde);
+}
+
+.panel-urgente-contador {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--rojo-claro);
+    color: var(--rojo);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.panel-urgente-contador[hidden] {
+    display: none;
+}
+
+.lista-urgente {
+    display: grid;
+    gap: 10px;
+}
+
+.item-urgente {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-sm);
+}
+
+.item-urgente.urgente-rojo {
+    border-color: #fecaca;
+    background: var(--rojo-claro);
+}
+
+.item-urgente.urgente-naranja {
+    border-color: #fed7aa;
+    background: var(--naranja-claro);
+}
+
+.item-urgente-icono {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border-radius: 50%;
+    background: #fff;
+    font-size: 16px;
+}
+
+.urgente-rojo .item-urgente-icono {
+    color: var(--rojo);
+}
+
+.urgente-naranja .item-urgente-icono {
+    color: #c2410c;
+}
+
+.item-urgente-texto strong,
+.item-urgente-texto span {
+    display: block;
+}
+
+.item-urgente-texto strong {
+    color: var(--azul-marino);
+    font-size: 14px;
+}
+
+.item-urgente-texto span {
+    margin-top: 3px;
+    color: var(--texto-secundario, #5b6478);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.item-urgente-accion {
+    white-space: nowrap;
+}
+
+.urgente-ok {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #166534;
+}
+
+.urgente-ok i {
+    font-size: 22px;
+}
+
+.urgente-ok strong,
+.urgente-ok span {
+    display: block;
+}
+
+.urgente-ok span {
+    color: var(--texto-secundario, #5b6478);
+    font-size: 13px;
+}
+
+.urgente-cargando {
+    color: var(--texto-secundario, #5b6478);
+    font-size: 13px;
+}
+
+@media (max-width: 700px) {
+    .item-urgente {
+        grid-template-columns: 40px minmax(0, 1fr);
+    }
+
+    .item-urgente-accion {
+        grid-column: 1 / -1;
+        justify-self: start;
+    }
+}

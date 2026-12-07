@@ -50,6 +50,15 @@ if (!isset($filtrosPorReporte[$reporteSolicitado]) || ($reporteSolicitado === "u
 }
 $filtrosActivos = $filtrosPorReporte[$reporteSolicitado];
 
+/* Texto de ayuda de los filtros por reporte (igual que REPORTES[tipo].ayuda en js/reportes.js). */
+$ayudaPorReporte = [
+    "ventas"     => "Elige la tienda, el periodo y, si quieres, un proveedor o productos; el reporte se actualiza solo.",
+    "utilidad"   => "Elige la tienda, el periodo y, si quieres, un proveedor o productos; el reporte se actualiza solo.",
+    "inventario" => "Muestra las existencias de hoy, por eso no usa fechas. Filtra por tienda, proveedor, productos o estado del stock.",
+    "rotacion"   => "Elige la tienda, el periodo y, si quieres, un proveedor o productos; el reporte se actualiza solo.",
+    "cierre"     => "Elige la tienda y el día; pulsa Actualizar para ver el cierre.",
+];
+
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -175,7 +184,7 @@ $filtrosActivos = $filtrosPorReporte[$reporteSolicitado];
                 <div class="panel-encabezado">
                     <div>
                         <h2 id="tituloFiltrosReporte">Filtros del reporte</h2>
-                        <p class="descripcion-panel" id="descripcionFiltrosReporte">Elige el periodo y la tienda; el reporte se actualiza solo al cambiar los filtros.</p>
+                        <p class="descripcion-panel" id="descripcionFiltrosReporte"><?= htmlspecialchars($ayudaPorReporte[$reporteSolicitado], ENT_QUOTES, "UTF-8") ?></p>
                     </div>
                 </div>
 
@@ -403,7 +412,7 @@ $filtrosActivos = $filtrosPorReporte[$reporteSolicitado];
     <script src="../js/paginador.js"></script>
     <script src="../js/app.js"></script>
     <script src="../js/vending-comun.js"></script>
-    <script src="../js/reportes.js"></script>
+    <script src="../js/reportes.js?v=20261206-1"></script>
 
 </body>
 </html>
