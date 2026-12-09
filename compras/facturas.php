@@ -337,7 +337,7 @@ $puedeAnularFactura = esAdministrador() || esGerenteGeneral();
                 </button>
             </div>
 
-            <form id="formularioFactura" enctype="multipart/form-data">
+            <form id="formularioFactura" enctype="multipart/form-data" novalidate>
 
                 <!-- Pedido relacionado (primero, opcional) -->
 
@@ -346,6 +346,7 @@ $puedeAnularFactura = esAdministrador() || esGerenteGeneral();
                     <select id="pedidoRelacionadoFactura" name="pedidoRelacionadoFactura" required>
                         <option value="">Seleccione un pedido</option>
                     </select>
+                    <small class="texto-error-campo" id="errorPedidoRelacionadoFactura" hidden></small>
                 </div>
 
                                 <div class="bloques-documento-factura">
@@ -358,6 +359,7 @@ $puedeAnularFactura = esAdministrador() || esGerenteGeneral();
                         <select id="proveedorFactura" name="proveedorFactura" required>
                             <option value="">Seleccione un proveedor</option>
                         </select>
+                        <small class="texto-error-campo" id="errorProveedorFactura" hidden></small>
                     </div>
 
                             <div class="grupo-formulario">
@@ -365,6 +367,7 @@ $puedeAnularFactura = esAdministrador() || esGerenteGeneral();
                         <select id="ubicacionFactura" name="ubicacionFactura" required>
                             <option value="">Seleccione una tienda</option>
                         </select>
+                        <small class="texto-error-campo" id="errorUbicacionFactura" hidden></small>
                     </div>
                         </div>
                     </div>
@@ -383,11 +386,13 @@ $puedeAnularFactura = esAdministrador() || esGerenteGeneral();
                             autocomplete="off"
                             required
                         >
+                        <small class="texto-error-campo" id="errorNumeroFactura" hidden></small>
                     </div>
 
                             <div class="grupo-formulario">
                         <label for="fechaFactura">Fecha de emisión</label>
                         <input type="date" id="fechaFactura" name="fechaFactura" required>
+                        <small class="texto-error-campo" id="errorFechaFactura" hidden></small>
                     </div>
 
                             <div class="grupo-formulario">
@@ -400,6 +405,7 @@ $puedeAnularFactura = esAdministrador() || esGerenteGeneral();
                         <select id="impuestoFactura" name="impuestoFactura" required>
                             <option value="">Seleccione un impuesto</option>
                         </select>
+                        <small class="texto-error-campo" id="errorImpuestoFactura" hidden></small>
                     </div>
                         </div>
                     </div>
@@ -432,6 +438,8 @@ $puedeAnularFactura = esAdministrador() || esGerenteGeneral();
                     <div id="mensajeSinProductosFactura" class="mensaje-productos-compra">
                         Todavía no se han agregado productos.
                     </div>
+
+                    <small class="texto-error-campo" id="errorProductosFactura" hidden></small>
 
                 </div>
 

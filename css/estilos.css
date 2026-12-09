@@ -1066,6 +1066,10 @@ body.pagina-app {
     background: var(--fondo-pagina);
 }
 
+.fila-factura-pendiente td {
+    font-weight: 700;
+}
+
 /* --- Badges de estado --- */
 .insignia {
     display: inline-flex;
@@ -1617,6 +1621,21 @@ body.pagina-app {
     margin-top: 6px;
     color: var(--texto-secundario);
     font-size: 12px;
+}
+
+.texto-error-campo {
+    display: block;
+    margin-top: 6px;
+    color: var(--rojo);
+    font-size: 12px;
+}
+
+.texto-error-campo[hidden] {
+    display: none;
+}
+
+.campo-invalido {
+    border-color: var(--rojo) !important;
 }
 
 .acciones-formulario {

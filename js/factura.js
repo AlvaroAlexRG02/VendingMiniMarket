@@ -118,6 +118,12 @@
         $('impuestoFacturaDetalle')?.addEventListener('change', calcularTotalesDetalle);
         $('impuestoFactura')?.addEventListener('change', calcularTotales);
 
+        ['pedidoRelacionadoFactura', 'proveedorFactura', 'ubicacionFactura', 'numeroFactura', 'fechaFactura', 'impuestoFactura']
+            .forEach((id) => {
+                $(id)?.addEventListener('input', () => limpiarErrorCampoFactura(id));
+                $(id)?.addEventListener('change', () => limpiarErrorCampoFactura(id));
+            });
+
         ['buscarFactura', 'filtroProveedorFactura', 'filtroTiendaFactura', 'filtroEstadoFactura', 'filtroFechaFactura']
             .forEach((id) => {
                 $(id)?.addEventListener(id === 'buscarFactura' ? 'input' : 'change', () => cargarFacturas());
@@ -391,6 +397,7 @@
         $('ubicacionFactura').disabled = false;
         mostrarElemento('mensajeSinProductosFactura', true);
         $('mensajeFormularioFactura').textContent = '';
+        limpiarErroresFactura();
         calcularTotales();
         $('modalFactura').hidden = false;
     }
@@ -399,13 +406,67 @@
         $('modalFactura').hidden = true;
     }
 
+    const CAMPOS_REQUERIDOS_FACTURA = [
+        { campo: 'pedidoRelacionadoFactura', error: 'errorPedidoRelacionadoFactura', mensaje: 'Selecciona el pedido relacionado.' },
+        { campo: 'proveedorFactura', error: 'errorProveedorFactura', mensaje: 'Selecciona un proveedor.' },
+        { campo: 'ubicacionFactura', error: 'errorUbicacionFactura', mensaje: 'Selecciona una tienda.' },
+        { campo: 'numeroFactura', error: 'errorNumeroFactura', mensaje: 'Indica el número de factura.' },
+        { campo: 'fechaFactura', error: 'errorFechaFactura', mensaje: 'Indica la fecha de emisión.' },
+        { campo: 'impuestoFactura', error: 'errorImpuestoFactura', mensaje: 'Selecciona un impuesto.' }
+    ];
+
+    function limpiarErroresFactura() {
+        CAMPOS_REQUERIDOS_FACTURA.forEach(({ campo, error }) => {
+            $(campo)?.classList.remove('campo-invalido');
+            mostrarElemento(error, false);
+        });
+        mostrarElemento('errorProductosFactura', false);
+    }
+
+    function mostrarErrorCampo(idError, mensaje) {
+        const el = $(idError);
+        if (!el) return;
+        el.textContent = mensaje;
+        el.hidden = false;
+    }
+
+    function limpiarErrorCampoFactura(campo) {
+        const definicion = CAMPOS_REQUERIDOS_FACTURA.find((c) => c.campo === campo);
+        if (!definicion) return;
+        $(campo)?.classList.remove('campo-invalido');
+        mostrarElemento(definicion.error, false);
+    }
+
+    /** Valida los campos obligatorios del formulario y marca en rojo los que falten. */
+    function validarFormularioFactura(items) {
+        limpiarErroresFactura();
+        let valido = true;
+
+        CAMPOS_REQUERIDOS_FACTURA.forEach(({ campo, error, mensaje }) => {
+            const elemento = $(campo);
+            if (!elemento || elemento.value.trim() !== '') return;
+
+            elemento.classList.add('campo-invalido');
+            mostrarErrorCampo(error, mensaje);
+            valido = false;
+        });
+
+        if (!items.length || items.some((i) => !i.id_producto || i.cantidad <= 0)) {
+            mostrarErrorCampo('errorProductosFactura', 'Agrega al menos un producto válido.');
+            valido = false;
+        }
+
+        return valido;
+    }
+
     async function guardarFactura(evento) {
         evento.preventDefault();
 
         const items = leerItemsFormulario();
+        $('mensajeFormularioFactura').textContent = '';
 
-        if (!items.length || items.some((i) => !i.id_producto || i.cantidad <= 0)) {
-            $('mensajeFormularioFactura').textContent = 'Agrega al menos un producto válido.';
+        if (!validarFormularioFactura(items)) {
+            $('mensajeFormularioFactura').textContent = 'Completa los campos marcados en rojo para continuar.';
             return;
         }
 
@@ -467,7 +528,7 @@
         const facturasPagina = paginador.paginar(facturas);
 
         tabla.innerHTML = facturasPagina.map((f) => `
-            <tr>
+            <tr class="${f.estado === 'PENDIENTE' ? 'fila-factura-pendiente' : ''}">
                 <td>
                     ${escaparHTML(f.numero_factura)}
                     ${f.evidencia_url ? `<a href="${escaparHTML(f.evidencia_url)}" target="_blank" rel="noopener" title="Ver evidencia"><i class="fa-solid fa-paperclip"></i></a>` : ''}
@@ -698,6 +759,13 @@
             return;
         }
 
+        const confirmado = await window.confirmarVending({
+            titulo: 'Guardar cambios',
+            mensaje: '¿Estás seguro de guardar los cambios de esta factura?',
+            textoConfirmar: 'Guardar cambios'
+        });
+        if (!confirmado) return;
+
         const datos = new FormData();
         datos.append('id_factura', $('idFacturaDetalle').value);
         datos.append('numero_factura', $('numeroFacturaDetalle').value.trim());
@@ -723,6 +791,13 @@
     }
 
     async function enviarRevisionDesdeDetalle() {
+        const confirmado = await window.confirmarVending({
+            titulo: 'Validar factura',
+            mensaje: '¿Estás seguro de validar esta factura? Pasará a estado Aprobada.',
+            textoConfirmar: 'Validar factura'
+        });
+        if (!confirmado) return;
+
         try {
             await apiFacturas('marcar_en_revision', { id_factura: Number($('idFacturaDetalle').value) });
             mostrarMensaje('Factura validada y aprobada correctamente.', 'exito');
@@ -741,6 +816,14 @@
             return;
         }
 
+        const confirmado = await window.confirmarVending({
+            titulo: 'Rechazar factura',
+            mensaje: '¿Estás seguro de rechazar esta factura?',
+            textoConfirmar: 'Rechazar',
+            peligro: true
+        });
+        if (!confirmado) return;
+
         try {
             await apiFacturas('rechazar_factura', { id_factura: Number($('idFacturaDetalle').value), motivo });
             mostrarMensaje('Factura rechazada.', 'exito');
@@ -758,6 +841,14 @@
             $('mensajeDetalleFactura').textContent = 'Indica el motivo de la anulación.';
             return;
         }
+
+        const confirmado = await window.confirmarVending({
+            titulo: 'Anular factura',
+            mensaje: '¿Estás seguro de anular esta factura? Esta acción es una cancelación definitiva.',
+            textoConfirmar: 'Anular',
+            peligro: true
+        });
+        if (!confirmado) return;
 
         try {
             await apiFacturas('anular_factura', { id_factura: Number($('idFacturaDetalle').value), motivo });
