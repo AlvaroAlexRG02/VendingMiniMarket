@@ -108,7 +108,6 @@
         $('botonAgregarProductoDetalle')?.addEventListener('click', () => agregarFilaProductoDetalle());
         $('botonGuardarDetalleFactura')?.addEventListener('click', guardarCambiosDetalle);
         $('botonEnviarRevisionDetalle')?.addEventListener('click', enviarRevisionDesdeDetalle);
-        $('botonAprobarFacturaDetalle')?.addEventListener('click', aprobarFacturaDetalle);
         $('botonRechazarFacturaDetalle')?.addEventListener('click', rechazarFacturaDetalle);
         $('botonAnularFacturaDetalle')?.addEventListener('click', anularFacturaDetalle);
         $('botonExportarHistorial')?.addEventListener('click', abrirModalExportarHistorial);
@@ -669,11 +668,9 @@
             mostrarElemento('botonGuardarDetalleFactura', puedeEditar);
             mostrarElemento('botonEnviarRevisionDetalle', puedeRevisarFactura && factura.estado === 'PENDIENTE');
 
-            const puedeAprobarEstaFactura = puedeValidarFactura && factura.estado === 'EN_REVISION';
             const puedeRechazarEstaFactura = puedeValidarFactura && ['PENDIENTE', 'EN_REVISION'].includes(factura.estado);
             const puedeAnularEstaFactura = puedeAnularFactura && factura.estado !== 'ANULADA';
             mostrarElemento('grupoMotivoRechazoFactura', puedeRechazarEstaFactura);
-            mostrarElemento('botonAprobarFacturaDetalle', puedeAprobarEstaFactura);
             mostrarElemento('botonRechazarFacturaDetalle', puedeRechazarEstaFactura);
             mostrarElemento('grupoMotivoAnulacionFactura', puedeAnularEstaFactura);
             mostrarElemento('botonAnularFacturaDetalle', puedeAnularEstaFactura);
@@ -728,18 +725,7 @@
     async function enviarRevisionDesdeDetalle() {
         try {
             await apiFacturas('marcar_en_revision', { id_factura: Number($('idFacturaDetalle').value) });
-            mostrarMensaje('Factura validada correctamente.', 'exito');
-            cerrarModalDetalle();
-            await cargarFacturas();
-        } catch (error) {
-            $('mensajeDetalleFactura').textContent = error.message;
-        }
-    }
-
-    async function aprobarFacturaDetalle() {
-        try {
-            await apiFacturas('aprobar_factura', { id_factura: Number($('idFacturaDetalle').value) });
-            mostrarMensaje('Factura aprobada correctamente.', 'exito');
+            mostrarMensaje('Factura validada y aprobada correctamente.', 'exito');
             cerrarModalDetalle();
             await cargarFacturas();
         } catch (error) {

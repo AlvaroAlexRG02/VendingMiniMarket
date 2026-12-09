@@ -633,10 +633,6 @@ $puedeAnularFactura = esAdministrador() || esGerenteGeneral();
                     <i class="fa-solid fa-ban"></i>
                     Anular
                 </button>
-                <button type="button" id="botonAprobarFacturaDetalle" class="boton boton-azul" hidden>
-                    <i class="fa-solid fa-check"></i>
-                    Aprobar
-                </button>
             </div>
 
         </section>

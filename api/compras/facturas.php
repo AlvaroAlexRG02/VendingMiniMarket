@@ -8,8 +8,8 @@
  * (relación opcional), bitacora_auditoria (historial).
  *
  * HU-33  Registrar factura de proveedor      crear_factura
- *        Validación del Encargado            marcar_en_revision
- * (HU-34 agrega aprobar/rechazar, no incluido todavía)
+ *        Validación → aprueba directamente   marcar_en_revision (ver HU-34)
+ * HU-34  Rechazo del Administrador/Gerente    rechazar_factura
  *
  * crear_factura recibe multipart/form-data (por el archivo PDF
  * adjunto), no JSON como el resto de los endpoints del sistema.
@@ -453,7 +453,7 @@ function accionCrearFactura(array $in): void
 
 
 /* ==========================================================
-   HU-33 — VALIDACIÓN DEL ENCARGADO (envía a revisión)
+   HU-33/34 — VALIDAR FACTURA (aprueba directamente)
 ========================================================== */
 
 function accionMarcarEnRevision(array $in): void
@@ -468,7 +468,7 @@ function accionMarcarEnRevision(array $in): void
     }
 
     $factura = db()->prepare("
-        SELECT f.id_factura, f.estado, ubi.id_tienda
+        SELECT f.id_factura, f.estado, f.id_proveedor, ubi.id_tienda
         FROM factura_proveedor f
         JOIN ubicacion_inventario ubi ON ubi.id_ubicacion = f.id_ubicacion
         WHERE f.id_factura = :id
@@ -486,20 +486,23 @@ function accionMarcarEnRevision(array $in): void
 
     exigirOperarEnUbicacion(db(), (int)$factura['id_tienda']);
 
-    $nuevo = enTransaccion(function () use ($idFactura, $usuario) {
+    $nuevo = enTransaccion(function () use ($idFactura, $usuario, $factura) {
         db()->prepare("
             UPDATE factura_proveedor
-            SET estado = 'EN_REVISION', id_usuario_revisa = :usuario, fecha_revision = NOW()
+            SET estado = 'APROBADA', id_usuario_revisa = :usuario, fecha_revision = NOW(),
+                id_usuario_valida = :usuario, fecha_validacion = NOW()
             WHERE id_factura = :id
         ")->execute([':usuario' => $usuario['id_usuario'], ':id' => $idFactura]);
 
+        actualizarCostosProveedorDesdeFactura($idFactura, (int)$factura['id_proveedor']);
+
         $foto = fotoFactura($idFactura);
-        auditar('FACTURA', 'ENVIAR_A_REVISION', ['estado' => 'PENDIENTE'], ['estado' => 'EN_REVISION']);
+        auditar('FACTURA', 'APROBAR', ['estado' => 'PENDIENTE'], ['estado' => 'APROBADA']);
 
         return $foto;
-    }, 'No se pudo enviar la factura a revisión.');
+    }, 'No se pudo validar la factura.');
 
-    respuesta(true, $nuevo, 'Factura validada correctamente. Queda pendiente de aprobación del Administrador.');
+    respuesta(true, $nuevo, 'Factura validada y aprobada correctamente.');
 }
 
 
@@ -709,43 +712,6 @@ function actualizarCostosProveedorDesdeFactura(int $idFactura, int $idProveedor)
             ':id_proveedor' => $idProveedor,
         ]);
     }
-}
-
-function accionAprobarFactura(array $in): void
-{
-    $usuario = exigirPuedeValidarFactura();
-    exigirPost();
-
-    $idFactura = (int)($in['id_factura'] ?? 0);
-
-    if ($idFactura <= 0) {
-        respuesta(false, null, 'Factura inválida.', 400);
-    }
-
-    $factura = obtenerFacturaParaValidar($idFactura);
-
-    if ($factura['estado'] !== 'EN_REVISION') {
-        respuesta(false, null, 'Solo se pueden aprobar facturas en revisión.', 409);
-    }
-
-    exigirOperarEnUbicacion(db(), (int)$factura['id_tienda']);
-
-    $nuevo = enTransaccion(function () use ($idFactura, $usuario, $factura) {
-        db()->prepare("
-            UPDATE factura_proveedor
-            SET estado = 'APROBADA', id_usuario_valida = :usuario, fecha_validacion = NOW()
-            WHERE id_factura = :id
-        ")->execute([':usuario' => $usuario['id_usuario'], ':id' => $idFactura]);
-
-        actualizarCostosProveedorDesdeFactura($idFactura, (int)$factura['id_proveedor']);
-
-        $foto = fotoFactura($idFactura);
-        auditar('FACTURA', 'APROBAR', ['estado' => 'EN_REVISION'], ['estado' => 'APROBADA']);
-
-        return $foto;
-    }, 'No se pudo aprobar la factura.');
-
-    respuesta(true, $nuevo, 'Factura aprobada correctamente.');
 }
 
 function accionRechazarFactura(array $in): void
@@ -1275,7 +1241,6 @@ $acciones = [
     'crear_factura'               => 'accionCrearFactura',
     'actualizar_factura'          => 'accionActualizarFactura',
     'marcar_en_revision'          => 'accionMarcarEnRevision',
-    'aprobar_factura'             => 'accionAprobarFactura',
     'rechazar_factura'            => 'accionRechazarFactura',
     'anular_factura'              => 'accionAnularFactura',
     'listar_facturas'             => 'accionListarFacturas',
