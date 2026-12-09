@@ -284,13 +284,13 @@ $idUsuarioActual = (int)($_SESSION["usuario"]["id_usuario"] ?? 0);
                  PEDIDOS POR APROBAR
             =========================================== -->
 
-            <section class="panel" id="panelPedidosPorAprobar" hidden>
+            <section class="panel panel-pedidos-por-aprobar" id="panelPedidosPorAprobar" hidden>
 
                 <div class="panel-encabezado">
 
                     <div>
 
-                        <h2>Pedidos por aprobar</h2>
+                        <h2><i class="fa-solid fa-triangle-exclamation"></i> Pedidos por aprobar</h2>
 
                         <p class="descripcion-panel">
                             Estos pedidos esperan tu aprobación. Al aprobarlos
