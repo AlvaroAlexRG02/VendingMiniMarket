@@ -647,7 +647,9 @@
             $('idPedidoRecepcion').value = pedido.id_pedido;
             $('observacionesRecepcion').value = '';
             $('mensajeFormularioRecepcion').textContent = '';
-            $('fechaHoraRecepcion').value = new Date().toLocaleString('es-CR');
+            $('fechaHoraRecepcion').value = new Date().toLocaleString('es-CR', {
+                year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+            });
 
             const lista = $('listaProductosRecepcion');
             const pendientes = pedido.detalle
@@ -738,7 +740,9 @@
             const grupoFechaRecepcion = $('grupoFechaRecepcionVerPedido');
             if (grupoFechaRecepcion) {
                 if (pedido.fecha_ultima_recepcion) {
-                    $('fechaRecepcionVerPedido').value = new Date(pedido.fecha_ultima_recepcion).toLocaleString('es-CR');
+                    $('fechaRecepcionVerPedido').value = new Date(pedido.fecha_ultima_recepcion).toLocaleString('es-CR', {
+                        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+                    });
                     grupoFechaRecepcion.hidden = false;
                 } else {
                     grupoFechaRecepcion.hidden = true;
