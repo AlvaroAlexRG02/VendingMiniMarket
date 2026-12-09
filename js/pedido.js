@@ -647,6 +647,7 @@
             $('idPedidoRecepcion').value = pedido.id_pedido;
             $('observacionesRecepcion').value = '';
             $('mensajeFormularioRecepcion').textContent = '';
+            $('fechaHoraRecepcion').value = new Date().toLocaleString('es-CR');
 
             const lista = $('listaProductosRecepcion');
             const pendientes = pedido.detalle

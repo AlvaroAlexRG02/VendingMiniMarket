@@ -842,6 +842,20 @@ $idUsuarioActual = (int)($_SESSION["usuario"]["id_usuario"] ?? 0);
 
                 <div class="grupo-formulario">
 
+                    <label for="fechaHoraRecepcion">
+                        Fecha y hora de recepción
+                    </label>
+
+                    <input
+                        type="text"
+                        id="fechaHoraRecepcion"
+                        disabled
+                    >
+
+                </div>
+
+                <div class="grupo-formulario">
+
                     <label for="observacionesRecepcion">
                         Observaciones
                     </label>
