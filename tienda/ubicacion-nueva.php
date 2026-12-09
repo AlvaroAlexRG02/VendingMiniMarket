@@ -115,6 +115,13 @@ header("Expires: 0");
                             </select>
                         </div>
 
+                        <div class="grupo-formulario campo-completo">
+                            <label for="direccionUbicacion">Dirección</label>
+                            <input type="text" id="direccionUbicacion" maxlength="200"
+                                   placeholder="Ejemplo: San José, Avenida Central, 100m norte del parque"
+                                   autocomplete="off">
+                        </div>
+
                         <div class="grupo-formulario">
                             <label for="estadoUbicacion">Estado *</label>
                             <select id="estadoUbicacion" required>

@@ -3,8 +3,8 @@
 /**
  * API de ubicaciones (tiendas y bodegas) — VendingMiniMarket
  *
- * Tabla: tienda (campos: nombre, tipo, estado, es_principal, observaciones,
- *                fecha_registro)
+ * Tabla: tienda (campos: nombre, ubicacion [dirección], tipo, estado,
+ *                es_principal, observaciones, fecha_registro)
  * Relación "abastecida por": tabla relacion_abastecimiento (HU-18).
  *
  * HU-16  Consulta de ubicaciones      listar, obtener
@@ -194,6 +194,7 @@ function normalizarUbicacion(array $f): array
     return [
         'id_tienda'      => (int)$f['id_tienda'],
         'nombre'         => $f['nombre'],
+        'direccion'      => $f['ubicacion'],
         'tipo'           => $f['tipo'],
         'tipo_etiqueta'  => etiquetaTipo((string)$f['tipo']),
         'estado'         => aBool($f['estado']),
@@ -206,7 +207,7 @@ function normalizarUbicacion(array $f): array
 function cargarUbicacion(int $id): ?array
 {
     $st = db()->prepare("
-        SELECT id_tienda, nombre, tipo, estado, es_principal, observaciones, fecha_registro
+        SELECT id_tienda, nombre, ubicacion, tipo, estado, es_principal, observaciones, fecha_registro
         FROM tienda
         WHERE id_tienda = :id
     ");
@@ -224,6 +225,7 @@ function fotoUbicacion(int $id): array
     return $u === null ? ['id_tienda' => $id] : [
         'id_tienda'     => $u['id_tienda'],
         'nombre'        => $u['nombre'],
+        'direccion'     => $u['direccion'],
         'tipo'          => $u['tipo'],
         'estado'        => $u['estado'],
         'es_principal'  => $u['es_principal'],
@@ -236,7 +238,7 @@ function accionListar(array $in): void
     exigirAcceso();
 
     $ubicaciones = db()->query("
-        SELECT id_tienda, nombre, tipo, estado, es_principal, observaciones, fecha_registro
+        SELECT id_tienda, nombre, ubicacion, tipo, estado, es_principal, observaciones, fecha_registro
         FROM tienda
         ORDER BY id_tienda
     ")->fetchAll();
@@ -297,6 +299,7 @@ function accionCrear(array $in): void
 
     $estado        = !array_key_exists('estado', $in) || aBool($in['estado']);
     $esPrincipal   = aBool($in['es_principal'] ?? false);
+    $direccion     = campoTexto($in, 'direccion', 200, false, 'La dirección');
     $observaciones = campoTexto($in, 'observaciones', 500, false, 'Las observaciones');
     $idAbastecedora = (int)($in['id_abastecedora'] ?? 0);
 
@@ -329,14 +332,14 @@ function accionCrear(array $in): void
         }
     }
 
-    $nueva = enTransaccion(function () use ($nombre, $tipo, $estado, $esPrincipal, $observaciones, $abastecedora) {
+    $nueva = enTransaccion(function () use ($nombre, $tipo, $estado, $esPrincipal, $direccion, $observaciones, $abastecedora) {
         $st = db()->prepare("
             INSERT INTO tienda (nombre, ubicacion, tipo, estado, es_principal, observaciones)
             VALUES (:nombre, :ubicacion, :tipo, :estado, :principal, :observaciones)
             RETURNING id_tienda
         ");
         $st->bindValue(':nombre', $nombre);
-        $st->bindValue(':ubicacion', $nombre);
+        $st->bindValue(':ubicacion', $direccion);
         $st->bindValue(':tipo', $tipo);
         $st->bindValue(':estado', $estado, PDO::PARAM_BOOL);
         $st->bindValue(':principal', $esPrincipal, PDO::PARAM_BOOL);
@@ -401,6 +404,7 @@ function accionEditar(array $in): void
     }
 
     $esPrincipal   = aBool($in['es_principal'] ?? false);
+    $direccion     = campoTexto($in, 'direccion', 200, false, 'La dirección');
     $observaciones = campoTexto($in, 'observaciones', 500, false, 'Las observaciones');
 
     $st = db()->prepare('SELECT 1 FROM tienda WHERE LOWER(nombre) = LOWER(:nombre) AND id_tienda <> :id LIMIT 1');
@@ -428,28 +432,27 @@ function accionEditar(array $in): void
     $sinCambios = $nombre === $actual['nombre']
         && $tipo === $actual['tipo']
         && $esPrincipal === $actual['es_principal']
+        && ($direccion ?? '') === (string)($actual['direccion'] ?? '')
         && ($observaciones ?? '') === (string)($actual['observaciones'] ?? '');
 
     if ($sinCambios) {
         respuesta(false, null, 'No hay cambios para guardar.', 409);
     }
 
-    $nueva = enTransaccion(function () use ($id, $actual, $nombre, $tipo, $esPrincipal, $observaciones) {
+    $nueva = enTransaccion(function () use ($id, $nombre, $tipo, $esPrincipal, $direccion, $observaciones) {
         $antes = fotoUbicacion($id);
 
-        // La columna ubicacion repite el nombre: se mantiene igual si así estaba.
         $st = db()->prepare("
             UPDATE tienda SET
                 nombre        = :nombre,
-                ubicacion     = CASE WHEN ubicacion IS NULL OR ubicacion = :anterior THEN :nombre_ubicacion ELSE ubicacion END,
+                ubicacion     = :direccion,
                 tipo          = :tipo,
                 es_principal  = :principal,
                 observaciones = :observaciones
             WHERE id_tienda = :id
         ");
         $st->bindValue(':nombre', $nombre);
-        $st->bindValue(':anterior', $actual['nombre']);
-        $st->bindValue(':nombre_ubicacion', $nombre);
+        $st->bindValue(':direccion', $direccion);
         $st->bindValue(':tipo', $tipo);
         $st->bindValue(':principal', $esPrincipal, PDO::PARAM_BOOL);
         $st->bindValue(':observaciones', $observaciones);

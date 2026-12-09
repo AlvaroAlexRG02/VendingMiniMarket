@@ -152,6 +152,7 @@ const ACCIONES_HISTORIAL_UBICACION_TIENDA = {
 const ETIQUETAS_CAMBIO_UBICACION_TIENDA = {
     nombre: "Nombre",
     tipo: "Tipo",
+    direccion: "Dirección",
     es_principal: "Principal",
     observaciones: "Observaciones",
     estado: "Estado"

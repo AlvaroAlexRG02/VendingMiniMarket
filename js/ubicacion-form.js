@@ -101,6 +101,7 @@
 
         $('nombreUbicacion').value = ubicacion.nombre || '';
         $('tipoUbicacion').value = ubicacion.tipo === 'BODEGA' ? 'Bodega' : 'Tienda';
+        $('direccionUbicacion').value = ubicacion.direccion || '';
         $('estadoUbicacion').value = ubicacion.estado ? 'true' : 'false';
         $('principalUbicacion').value = ubicacion.es_principal ? 'true' : 'false';
         $('observacionesUbicacion').value = ubicacion.observaciones || '';
@@ -119,6 +120,7 @@
         return {
             nombre: $('nombreUbicacion').value.trim(),
             tipo: $('tipoUbicacion').value,
+            direccion: $('direccionUbicacion').value.trim(),
             estado: $('estadoUbicacion').value === 'true',
             es_principal: $('principalUbicacion').value === 'true',
             observaciones: $('observacionesUbicacion').value.trim(),
@@ -146,6 +148,7 @@
 
         return datos.nombre !== (o.nombre || '')
             || datos.tipo !== tipoOriginal
+            || datos.direccion !== (o.direccion || '')
             || datos.es_principal !== o.es_principal
             || datos.observaciones !== (o.observaciones || '');
     }
@@ -169,6 +172,7 @@
                 id_tienda: idUbicacion,
                 nombre: datos.nombre,
                 tipo: datos.tipo,
+                direccion: datos.direccion,
                 es_principal: datos.es_principal,
                 observaciones: datos.observaciones
             });
