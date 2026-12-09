@@ -3175,7 +3175,7 @@ function obtenerPopupVending(id, conCancelar) {
 }
 
 /** Muestra el popup y resuelve con true (aceptar) o false (cancelar / Escape / clic fuera). */
-function abrirPopupVending(modal, { titulo, mensaje, icono, variante, textoAceptar, textoCancelar, claseAceptar }) {
+function abrirPopupVending(modal, { titulo, mensaje, icono, variante, textoAceptar, textoCancelar, claseAceptar, centrado = false }) {
 
     return new Promise((resolve) => {
 
@@ -3183,6 +3183,8 @@ function abrirPopupVending(modal, { titulo, mensaje, icono, variante, textoAcept
         const circulo = modal.querySelector("[data-popup-icono]");
         const aceptar = modal.querySelector("[data-popup-aceptar]");
         const cancelar = modal.querySelector("button[data-popup-cancelar]");
+
+        modal.classList.toggle("popup-vending-centrado", centrado);
 
         circulo.className = `modal-producto-icono popup-icono-${variante}`;
         circulo.querySelector("i").className = icono;
@@ -3243,7 +3245,8 @@ function confirmarVending({
     textoConfirmar = "Confirmar",
     textoCancelar = "Cancelar",
     peligro = false,
-    claseBotonConfirmar
+    claseBotonConfirmar,
+    centrado = false
 } = {}) {
 
     const esPeligro = peligro || claseBotonConfirmar === "boton-peligro";
@@ -3255,7 +3258,8 @@ function confirmarVending({
         variante: esPeligro ? "peligro" : "pregunta",
         textoAceptar: textoConfirmar,
         textoCancelar,
-        claseAceptar: claseBotonConfirmar || (esPeligro ? "boton-peligro" : "boton-azul")
+        claseAceptar: claseBotonConfirmar || (esPeligro ? "boton-peligro" : "boton-azul"),
+        centrado
     });
 }
 

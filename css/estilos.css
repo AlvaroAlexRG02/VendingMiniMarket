@@ -5378,6 +5378,21 @@ body.pagina-bitacora .tabla-bitacora-contenedor td {
     flex-wrap: wrap;
     margin-top: 16px !important;
 }
+/* Las 4 confirmaciones de factura (guardar/validar/rechazar/anular) van centradas. */
+.popup-vending.popup-vending-centrado {
+    justify-content: center !important;
+    align-items: center !important;
+    padding: 18px !important;
+}
+.popup-vending.popup-vending-centrado .modal-producto-fondo {
+    background: rgba(9, 27, 54, .35) !important;
+}
+.popup-vending.popup-vending-centrado .modal-producto-contenido {
+    text-align: center !important;
+}
+.popup-vending.popup-vending-centrado .acciones-modal-producto {
+    justify-content: center !important;
+}
 /* Mensajes laterales de entradas/salidas/traslados, mermas y ajustes. */
 .hu21-notificacion-central,
 .baja-alert,

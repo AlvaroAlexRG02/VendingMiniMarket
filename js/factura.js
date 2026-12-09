@@ -762,7 +762,8 @@
         const confirmado = await window.confirmarVending({
             titulo: 'Guardar cambios',
             mensaje: '¿Estás seguro de guardar los cambios de esta factura?',
-            textoConfirmar: 'Guardar cambios'
+            textoConfirmar: 'Guardar cambios',
+            centrado: true
         });
         if (!confirmado) return;
 
@@ -794,7 +795,8 @@
         const confirmado = await window.confirmarVending({
             titulo: 'Validar factura',
             mensaje: '¿Estás seguro de validar esta factura? Pasará a estado Aprobada.',
-            textoConfirmar: 'Validar factura'
+            textoConfirmar: 'Validar factura',
+            centrado: true
         });
         if (!confirmado) return;
 
@@ -820,7 +822,8 @@
             titulo: 'Rechazar factura',
             mensaje: '¿Estás seguro de rechazar esta factura?',
             textoConfirmar: 'Rechazar',
-            peligro: true
+            peligro: true,
+            centrado: true
         });
         if (!confirmado) return;
 
@@ -846,7 +849,8 @@
             titulo: 'Anular factura',
             mensaje: '¿Estás seguro de anular esta factura? Esta acción es una cancelación definitiva.',
             textoConfirmar: 'Anular',
-            peligro: true
+            peligro: true,
+            centrado: true
         });
         if (!confirmado) return;
 
