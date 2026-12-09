@@ -217,6 +217,9 @@
             nota.textContent = `Se muestran ${errores.length} de ${datos.errores_total} errores. Corrija estos y vuelva a validar.`;
         }
 
+        $('panelResultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
     function renderErrores() {
         const cuerpo = $('cuerpoErrores');
         cuerpo.replaceChildren();
@@ -231,9 +234,6 @@
             fila.append(celdaFila, celdaMotivo);
             cuerpo.appendChild(fila);
         });
-    }
-
-        $('panelResultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
 
