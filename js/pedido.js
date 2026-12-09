@@ -734,6 +734,16 @@
             $('estadoVerPedido').value = etiquetaEstado(pedido);
             $('observacionesVerPedido').value = pedido.observaciones || '';
 
+            const grupoFechaRecepcion = $('grupoFechaRecepcionVerPedido');
+            if (grupoFechaRecepcion) {
+                if (pedido.fecha_ultima_recepcion) {
+                    $('fechaRecepcionVerPedido').value = new Date(pedido.fecha_ultima_recepcion).toLocaleString('es-CR');
+                    grupoFechaRecepcion.hidden = false;
+                } else {
+                    grupoFechaRecepcion.hidden = true;
+                }
+            }
+
             const lista = $('listaProductosVerPedido');
             lista.innerHTML = pedido.detalle.map((d) => `
                 <div class="fila-producto-compra" data-producto="${d.id_producto}">

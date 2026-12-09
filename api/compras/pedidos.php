@@ -628,6 +628,11 @@ const SQL_PEDIDO_BASE = "
         ped.fecha_pedido,
         ped.fecha_actualizacion,
         (SELECT f.numero_factura FROM factura_proveedor f WHERE f.id_pedido = ped.id_pedido LIMIT 1) AS numero_factura,
+        (
+            SELECT MAX(m.fecha_confirmacion)
+            FROM movimiento_inventario m
+            WHERE m.id_pedido = ped.id_pedido AND m.tipo_movimiento = 'ENTRADA' AND m.estado = 'CONFIRMADO'
+        ) AS fecha_ultima_recepcion,
         u1.nombre AS solicita_nombre,
         u1.apellido AS solicita_apellido,
         u2.nombre AS actualiza_nombre,

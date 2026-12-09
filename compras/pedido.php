@@ -967,6 +967,11 @@ $idUsuarioActual = (int)($_SESSION["usuario"]["id_usuario"] ?? 0);
                     <input type="text" id="estadoVerPedido" disabled>
                 </div>
 
+                <div class="grupo-formulario" id="grupoFechaRecepcionVerPedido" hidden>
+                    <label for="fechaRecepcionVerPedido">Recibido el</label>
+                    <input type="text" id="fechaRecepcionVerPedido" disabled>
+                </div>
+
             </div>
 
             <div class="seccion-productos-compra">
