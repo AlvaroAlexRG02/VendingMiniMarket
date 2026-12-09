@@ -495,7 +495,7 @@
 
         $('totalFacturas').textContent = facturas.length;
         $('facturasPendientes').textContent = facturas.filter((f) => f.estado === 'PENDIENTE').length;
-        $('facturasEnRevision').textContent = facturas.filter((f) => f.estado === 'EN_REVISION').length;
+        $('facturasAprobadas').textContent = facturas.filter((f) => f.estado === 'APROBADA').length;
         $('montoTotalFacturas').textContent = moneda(facturas.reduce((s, f) => s + Number(f.monto_total || 0), 0));
         $('resultadoBusquedaFacturas').textContent = `${facturas.length} resultado(s)`;
     }

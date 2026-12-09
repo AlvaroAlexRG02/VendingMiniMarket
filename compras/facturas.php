@@ -165,17 +165,17 @@ $puedeAnularFactura = esAdministrador() || esGerenteGeneral();
                     <div class="tarjeta-estadistica-cambio">Esperan validación</div>
                 </article>
 
-                <article class="tarjeta-estadistica borde-morado">
+                <article class="tarjeta-estadistica borde-verde">
                     <div class="tarjeta-estadistica-encabezado">
                         <div class="tarjeta-estadistica-icono">
-                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <i class="fa-solid fa-circle-check"></i>
                         </div>
                         <div>
-                            <div class="tarjeta-estadistica-titulo">En revisión</div>
-                            <div class="tarjeta-estadistica-valor" id="facturasEnRevision">0</div>
+                            <div class="tarjeta-estadistica-titulo">Aprobadas</div>
+                            <div class="tarjeta-estadistica-valor" id="facturasAprobadas">0</div>
                         </div>
                     </div>
-                    <div class="tarjeta-estadistica-cambio">Esperan al Administrador</div>
+                    <div class="tarjeta-estadistica-cambio">Validadas correctamente</div>
                 </article>
 
                 <article class="tarjeta-estadistica borde-verde">
