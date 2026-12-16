@@ -1,68 +1,82 @@
-name: Generar respaldo automático de la base de datos
-
-# Módulo Respaldo: dispara diariamente el respaldo de la base de datos sin
-# depender de que una persona lo ejecute manualmente desde
-# respaldo/respaldo.php.
-#
-# El respaldo usa "docker run ... pg_dump" (ver scripts/generar_respaldo.php)
-# para evitar el desfase de versión entre el cliente pg_dump y el Postgres
-# de Supabase. Por eso este job corre en un runner "self-hosted" registrado
-# en la PC donde hoy se ejecuta manualmente (la única con Docker Desktop
-# disponible para esto), en vez de un runner de GitHub en la nube: así el
-# archivo .sql se sigue guardando en el mismo lugar de siempre
-# (respaldo/archivos), sin subirlo a ningún servicio externo.
-#
-# Requiere en esa PC:
-#   - Docker Desktop iniciado.
-#   - El proyecto ya clonado con config/database.local.php configurado
-#     (igual que para ejecutarlo manualmente hoy).
-#   - Un runner self-hosted registrado con la etiqueta
-#     "respaldo-vendingminimarket" (ver docs/RespaldoAutomatico.md).
+name: Respaldos de Vending Mini Market
 
 on:
-  schedule:
-    # 06:15 UTC = 00:15 hora de Costa Rica.
-    - cron: "15 6 * * *"
+  push:
+    branches: ['fix/respaldos-sin-docker']
   workflow_dispatch: {}
+  schedule:
+    - cron: '15 6 * * *' # 00:15 en Costa Rica
+
+permissions:
+  contents: read
 
 jobs:
-  respaldar:
-    runs-on: [self-hosted, respaldo-vendingminimarket]
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: powershell
-        working-directory: 'C:\Users\isaac\Documents\GitHub\VendingMiniMarket'
+  prueba:
+    name: Prueba aislada sin secretos
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - name: Ejecutar el generador de respaldo en esta PC
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/respaldos
+            api/respaldo
+            respaldo/respaldo.php
+            scripts
+          sparse-checkout-cone-mode: false
+      - name: Instalar PHP y PostgreSQL de prueba
         run: |
-          $rutasPhp = @(
-            "C:\xampp\php\php.exe",
-            "C:\xampp8\php\php.exe",
-            "C:\xampp\php8\php.exe"
-          )
+          sudo apt-get update -qq
+          sudo apt-get install -y php8.3-cli php8.3-pgsql php8.3-zip php8.3-curl postgresql-16 postgresql-client-16
+          echo '/usr/lib/postgresql/16/bin' >> "$GITHUB_PATH"
+      - name: Probar pantalla, ZIP y restauración con datos ficticios
+        run: bash .github/respaldos/probar.sh
 
-          $php = $null
-          foreach ($ruta in $rutasPhp) {
-            if (Test-Path $ruta) {
-              $php = $ruta
-              break
-            }
-          }
-
-          if (-not $php) {
-            $comando = Get-Command php -ErrorAction SilentlyContinue
-            if ($comando) {
-              $php = $comando.Source
-            }
-          }
-
-          if (-not $php) {
-            Write-Error "No se encontró php.exe. Agregue la ruta correcta en la lista de este workflow (.github/workflows/respaldo-cron.yml) o agregue la carpeta de PHP al PATH del usuario que ejecuta el runner."
-            exit 1
-          }
-
-          Write-Host "Usando PHP en: $php"
-
-          & $php scripts\ejecutar_respaldo_automatico.php
-          exit $LASTEXITCODE
+  respaldar:
+    name: Respaldo diario
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: respaldos
+    timeout-minutes: 30
+    concurrency:
+      group: respaldo-vmm
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            config/database.php
+            scripts
+          sparse-checkout-cone-mode: false
+      - name: Preparar el cliente nativo de PostgreSQL
+        env:
+          PG_MAJOR: ${{ vars.VMM_PG_MAJOR }}
+        run: |
+          set -euo pipefail
+          [[ "$PG_MAJOR" =~ ^(15|16|17|18)$ ]] || { echo 'Revisá VMM_PG_MAJOR.' >&2; exit 1; }
+          sudo apt-get update -qq
+          sudo apt-get install -y php8.3-cli php8.3-pgsql php8.3-zip php8.3-curl postgresql-common
+          if ! apt-cache show "postgresql-client-$PG_MAJOR" >/dev/null 2>&1; then
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get update -qq
+          fi
+          sudo apt-get install -y "postgresql-client-$PG_MAJOR"
+          echo "VMM_PG_DUMP=/usr/lib/postgresql/$PG_MAJOR/bin/pg_dump" >> "$GITHUB_ENV"
+      - name: Generar, verificar y registrar el respaldo
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_NAME: postgres
+          DB_PORT: '5432'
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          VMM_SUPABASE_REF: ${{ secrets.VMM_SUPABASE_REF }}
+          VMM_STORAGE_KEY: ${{ secrets.VMM_STORAGE_KEY }}
+          VMM_ZIP_KEY: ${{ secrets.VMM_ZIP_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$DB_HOST" && test -n "$DB_USER" && test -n "$DB_PASSWORD" || exit 1
+          # database.php puede finalizar con die(texto) y código 0.
+          php -d display_errors=0 -d log_errors=0 scripts/ejecutar_respaldo_automatico.php | grep -Fx 'VMM_RESPALDO_VERIFICADO'
