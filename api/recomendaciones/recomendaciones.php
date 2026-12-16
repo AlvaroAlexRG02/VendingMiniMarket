@@ -131,7 +131,49 @@ function leerConfiguracionRecomendaciones(PDO $pdo): array
         throw new RuntimeException('No existe la configuración de recomendaciones. Ejecute RecomendacionesProductos.sql.');
     }
 
+    $fila['ultima_ejecucion'] = leerUltimaEjecucionRecomendaciones($pdo);
+
     return $fila;
+}
+
+/**
+ * Fecha y hora reales del último análisis, ya sea manual ("Analizar ahora")
+ * o automático (tarea diaria). Cada análisis deja un evento ANALISIS en la
+ * bitácora; si todavía no hay ninguno (análisis anteriores a este cambio),
+ * se usa la fecha de la recomendación generada o actualizada más reciente.
+ */
+function leerUltimaEjecucionRecomendaciones(PDO $pdo): ?array
+{
+    $evento = $pdo->query("
+        SELECT b.fecha,
+               b.valor_nuevo ->> 'tipo' AS tipo,
+               COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', u.nombre, u.apellido)), ''), NULL) AS usuario,
+               (b.valor_nuevo ->> 'creadas')::INTEGER AS creadas,
+               (b.valor_nuevo ->> 'actualizadas')::INTEGER AS actualizadas
+        FROM public.bitacora_auditoria b
+        LEFT JOIN public.usuario u ON u.id_usuario = b.id_usuario
+        WHERE b.entidad = 'RECOMENDACION_PRODUCTO'
+          AND b.accion = 'ANALISIS'
+        ORDER BY b.fecha DESC
+        LIMIT 1
+    ")->fetch();
+
+    if ($evento) {
+        return [
+            'fecha' => $evento['fecha'],
+            'tipo' => $evento['tipo'] === 'AUTOMATICO' ? 'AUTOMATICO' : 'MANUAL',
+            'usuario' => $evento['usuario'],
+            'creadas' => $evento['creadas'] !== null ? (int)$evento['creadas'] : null,
+            'actualizadas' => $evento['actualizadas'] !== null ? (int)$evento['actualizadas'] : null,
+        ];
+    }
+
+    $fecha = $pdo->query("
+        SELECT MAX(GREATEST(fecha_generacion, fecha_actualizacion))
+        FROM public.recomendacion_producto
+    ")->fetchColumn();
+
+    return $fecha ? ['fecha' => $fecha, 'tipo' => null, 'usuario' => null, 'creadas' => null, 'actualizadas' => null] : null;
 }
 
 function contarRecomendaciones(PDO $pdo): array
@@ -178,9 +220,14 @@ function listarRecomendaciones(
 ): array {
     $condiciones = [];
     $parametros = [];
-    if ($estado !== null) {
+    if ($estado === 'TODAS') {
+        // Sin filtro: todas las recomendaciones, incluidas las aceptadas y descartadas.
+    } elseif ($estado !== null) {
         $condiciones[] = 'r.estado = :estado';
         $parametros[':estado'] = $estado;
+    } else {
+        // Vista por defecto: se ocultan las ya aceptadas o descartadas.
+        $condiciones[] = "r.estado IN ('PENDIENTE', 'REVISADA')";
     }
     if ($idTienda !== null) {
         $condiciones[] = 'r.id_tienda = :id_tienda';
@@ -497,7 +544,17 @@ function generarExplicacionIA(PDO $pdo, int $idUsuario, array $entrada): array
     ];
 }
 
-function generarRecomendaciones(PDO $pdo, ?int $idUsuario): array
+/**
+ * Analiza las ventas de los últimos 30 días y genera las recomendaciones de
+ * baja rotación SIN duplicarlas:
+ *   - Si ya existe una recomendación PENDIENTE o REVISADA para el mismo
+ *     producto y tienda, se actualiza (periodo, unidades, ventas por día,
+ *     existencia y umbral) en lugar de crear otra.
+ *   - No se vuelve a sugerir un producto que se aceptó o descartó en esa
+ *     tienda durante los últimos 30 días.
+ * Ejecutar "Analizar ahora" varias veces seguidas no aumenta el total.
+ */
+function generarRecomendaciones(PDO $pdo, ?int $idUsuario, bool $automatico = false): array
 {
     $config = leerConfiguracionRecomendaciones($pdo);
     $hoy = hoyCostaRica();
@@ -620,11 +677,34 @@ function generarRecomendaciones(PDO $pdo, ?int $idUsuario): array
                 LEFT JOIN inventario i
                   ON i.id_tienda = c.id_tienda AND i.id_producto = c.id_producto
                 WHERE COALESCE(v.unidades_vendidas, 0) < CAST(:umbral_filtro AS INTEGER)
+                  -- No volver a sugerir lo que ya se aceptó o descartó en los últimos 30 días.
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM public.recomendacion_producto d
+                      WHERE d.id_tienda = c.id_tienda
+                        AND d.id_producto = p.id_producto
+                        AND d.estado IN ('ACEPTADA', 'DESCARTADA')
+                        AND d.fecha_actualizacion >= NOW() - INTERVAL '30 days'
+                  )
+                -- Si ya hay una pendiente o revisada del mismo producto y tienda,
+                -- se actualizan sus datos en lugar de crear otra.
                 ON CONFLICT (id_tienda, id_producto)
                     WHERE estado IN ('PENDIENTE', 'REVISADA')
-                DO NOTHING
+                DO UPDATE SET
+                    periodo_inicio = EXCLUDED.periodo_inicio,
+                    periodo_fin = EXCLUDED.periodo_fin,
+                    unidades_vendidas = EXCLUDED.unidades_vendidas,
+                    umbral_unidades = EXCLUDED.umbral_unidades,
+                    ventas_por_dia = EXCLUDED.ventas_por_dia,
+                    stock_actual = EXCLUDED.stock_actual,
+                    ubicaciones = EXCLUDED.ubicaciones,
+                    fecha_actualizacion = NOW()
                 RETURNING id_recomendacion, id_tienda, id_producto,
-                          unidades_vendidas, umbral_unidades
+                          unidades_vendidas, umbral_unidades,
+                          (xmax = 0) AS es_nueva
+            ),
+            nuevas AS (
+                SELECT * FROM insertadas WHERE es_nueva
             ),
             historiales AS (
                 INSERT INTO public.recomendacion_producto_historial (
@@ -637,7 +717,7 @@ function generarRecomendaciones(PDO $pdo, ?int $idUsuario): array
                     'PENDIENTE',
                     'Generada automáticamente: ' || unidades_vendidas
                         || ' unidades en 30 días; umbral ' || umbral_unidades || '.'
-                FROM insertadas
+                FROM nuevas
                 RETURNING id_recomendacion
             ),
             auditorias AS (
@@ -661,7 +741,7 @@ function generarRecomendaciones(PDO $pdo, ?int $idUsuario): array
                     'EXITOSO',
                     NULL,
                     NOW()
-                FROM insertadas
+                FROM nuevas
                 RETURNING id_evento
             ),
             candidatos_alternativa AS (
@@ -677,7 +757,7 @@ function generarRecomendaciones(PDO $pdo, ?int $idUsuario): array
                         ORDER BY (COALESCE(vc.unidades_vendidas, 0) - ins.unidades_vendidas) DESC,
                                  COALESCE(ic.stock_actual, 0) DESC
                     ) AS orden
-                FROM insertadas ins
+                FROM nuevas ins
                 JOIN public.producto po ON po.id_producto = ins.id_producto
                 JOIN public.producto pc
                   ON pc.id_categoria = po.id_categoria
@@ -747,24 +827,46 @@ function generarRecomendaciones(PDO $pdo, ?int $idUsuario): array
                 RETURNING id_evento
             )
             SELECT
-                (SELECT COUNT(*) FROM insertadas)::INTEGER AS creadas,
+                (SELECT COUNT(*) FROM nuevas)::INTEGER AS creadas,
+                (SELECT COUNT(*) FROM insertadas WHERE NOT es_nueva)::INTEGER AS actualizadas,
                 (SELECT COUNT(*) FROM alternativas_historial)::INTEGER AS alternativas_creadas
         ");
-        $consulta->execute([
-            ...$parametrosVentas,
+        // array_merge en lugar de "...": desempacar arreglos con llaves de texto
+        // solo funciona desde PHP 8.1 y XAMPP usa PHP 8.0.
+        $consulta->execute(array_merge($parametrosVentas, [
             ':periodo_inicio' => $inicio,
             ':periodo_fin' => $hoy,
             ':umbral' => (int)$config['umbral_unidades'],
             ':umbral_filtro' => (int)$config['umbral_unidades'],
             ':id_usuario' => $idUsuario,
-        ]);
+        ]));
         $resultado = $consulta->fetch();
         $creadas = (int)($resultado['creadas'] ?? 0);
+        $actualizadas = (int)($resultado['actualizadas'] ?? 0);
         $alternativasCreadas = (int)($resultado['alternativas_creadas'] ?? 0);
+
+        // Registro de la ejecución (manual o automática): de aquí sale la
+        // fecha "Último análisis" que muestra la pantalla.
+        auditarRecomendacion(
+            $pdo,
+            $idUsuario,
+            null,
+            'ANALISIS',
+            [],
+            [
+                'tipo' => $automatico ? 'AUTOMATICO' : 'MANUAL',
+                'creadas' => $creadas,
+                'actualizadas' => $actualizadas,
+                'alternativas_creadas' => $alternativasCreadas,
+                'periodo_inicio' => $inicio,
+                'periodo_fin' => $hoy,
+            ]
+        );
 
         $pdo->commit();
         return [
             'creadas' => $creadas,
+            'actualizadas' => $actualizadas,
             'alternativas_creadas' => $alternativasCreadas,
             'umbral_unidades' => (int)$config['umbral_unidades'],
             'periodo_inicio' => $inicio,
@@ -1024,7 +1126,7 @@ $idUsuario = $esGeneracionAutomatica ? null : exigirAdministradorRecomendaciones
 try {
     if ($metodo === 'GET') {
         $estado = strtoupper(trim((string)($_GET['estado'] ?? '')));
-        if ($estado !== '' && !in_array($estado, ['PENDIENTE', 'REVISADA', 'ACEPTADA', 'DESCARTADA'], true)) {
+        if ($estado !== '' && !in_array($estado, ['PENDIENTE', 'REVISADA', 'ACEPTADA', 'DESCARTADA', 'TODAS'], true)) {
             responderRecomendaciones(false, null, 'El filtro de estado no es válido.', 400);
         }
         $idTienda = null;
@@ -1077,7 +1179,7 @@ try {
     }
 
     if ($accion === 'generar') {
-        $resultado = generarRecomendaciones($pdo, $idUsuario);
+        $resultado = generarRecomendaciones($pdo, $idUsuario, $esGeneracionAutomatica);
         responderRecomendaciones(
             true,
             $resultado,

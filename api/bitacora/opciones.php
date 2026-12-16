@@ -32,20 +32,37 @@ try {
 
     /*
      * Usuarios que aparecen en la bitácora.
+     *
+     * Las cuentas activas van primero. Las desactivadas (por ejemplo, las
+     * cuentas de prueba) se conservan para no perder la auditoría, pero van
+     * al final y marcadas como "(inactivo)". Si dos cuentas tienen el mismo
+     * nombre, se agrega el correo para poder distinguirlas.
      */
     $consultaUsuarios = $pdo->query("
-        SELECT DISTINCT
-            b.id_usuario,
-            CONCAT(
-                u.nombre,
-                ' ',
-                COALESCE(u.apellido, '')
-            ) AS usuario
-        FROM bitacora_auditoria b
-        INNER JOIN usuario u
-            ON u.id_usuario = b.id_usuario
-        WHERE b.id_usuario IS NOT NULL
-        ORDER BY usuario ASC
+        WITH usuarios_bitacora AS (
+            SELECT
+                u.id_usuario,
+                BTRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellido, ''))) AS nombre,
+                u.correo,
+                u.estado
+            FROM usuario u
+            WHERE EXISTS (
+                SELECT 1
+                FROM bitacora_auditoria b
+                WHERE b.id_usuario = u.id_usuario
+            )
+        )
+        SELECT
+            id_usuario,
+            nombre
+                || CASE
+                       WHEN COUNT(*) OVER (PARTITION BY LOWER(nombre)) > 1
+                       THEN ' (' || correo || ')'
+                       ELSE ''
+                   END
+                || CASE WHEN estado THEN '' ELSE ' (inactivo)' END AS usuario
+        FROM usuarios_bitacora
+        ORDER BY estado DESC, LOWER(nombre) ASC, correo ASC
     ");
 
     $usuarios = $consultaUsuarios->fetchAll();

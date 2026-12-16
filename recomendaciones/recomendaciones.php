@@ -55,6 +55,8 @@ header('Expires: 0');
         .recomendacion-item ul, .recomendacion-item ol { padding-left:22px; margin:8px 0 0; }
         .recomendacion-comentario { width:min(100%, 440px); }
         .recomendacion-mensaje { margin:12px 0; min-height:1.4em; }
+        .recomendacion-ultimo-analisis { display:flex; align-items:center; gap:8px; margin-top:8px; color:#475569; font-size:14px; }
+        .recomendacion-ultimo-analisis strong { color:#0f172a; }
         .recomendacion-barra {
             display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between;
             gap:14px; margin-bottom:18px;
@@ -106,6 +108,10 @@ header('Expires: 0');
                 <div>
                     <h1><i class="fa-solid fa-wand-magic-sparkles"></i> Recomendaciones de productos</h1>
                     <p>Análisis por tienda de las unidades vendidas en los últimos 30 días. Las sugerencias no cambian el catálogo ni el inventario.</p>
+                    <p id="ultimoAnalisis" class="recomendacion-ultimo-analisis">
+                        <i class="fa-regular fa-clock"></i>
+                        <span>Último análisis: <strong>—</strong></span>
+                    </p>
                 </div>
                 <button type="button" class="boton boton-azul" id="generarRecomendaciones">
                     <i class="fa-solid fa-arrows-rotate"></i> Analizar ahora
@@ -170,11 +176,12 @@ header('Expires: 0');
                         </label>
                         <label for="filtroEstadoRecomendacion">Estado
                             <select id="filtroEstadoRecomendacion">
-                                <option value="">Todos los estados</option>
+                                <option value="">Por atender (pendientes y revisadas)</option>
                                 <option value="PENDIENTE">Pendiente</option>
                                 <option value="REVISADA">Revisada</option>
                                 <option value="ACEPTADA">Aceptada</option>
                                 <option value="DESCARTADA">Descartada</option>
+                                <option value="TODAS">Todos los estados</option>
                             </select>
                         </label>
                         <label for="ordenRecomendaciones">Ordenar por
@@ -207,6 +214,7 @@ header('Expires: 0');
         const mensajeRecomendaciones = document.getElementById("mensajeRecomendaciones");
         const umbralUnidades = document.getElementById("umbralUnidades");
         const fechaUmbral = document.getElementById("fechaUmbral");
+        const ultimoAnalisis = document.getElementById("ultimoAnalisis");
         const totalRecomendaciones = document.getElementById("totalRecomendaciones");
         const recomendacionesPendientes = document.getElementById("recomendacionesPendientes");
         const recomendacionesRevisadas = document.getElementById("recomendacionesRevisadas");
@@ -232,7 +240,9 @@ header('Expires: 0');
 
         function formatearFechaRecomendacion(valor) {
             if (!valor) return "-";
-            const fecha = new Date(valor);
+            // PostgreSQL devuelve "2026-12-15 06:15:02.1+00"; se pasa a ISO para que todos los navegadores lo lean.
+            const iso = String(valor).replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00");
+            const fecha = new Date(iso);
             return Number.isNaN(fecha.getTime()) ? String(valor) : fecha.toLocaleString("es-CR");
         }
 
@@ -350,12 +360,28 @@ header('Expires: 0');
             </article>`;
         }
 
+        /* Fecha y hora reales de la última ejecución, manual o automática. */
+        function mostrarUltimoAnalisis(ejecucion) {
+            const texto = ultimoAnalisis.querySelector("span");
+            if (!ejecucion || !ejecucion.fecha) {
+                texto.innerHTML = "Último análisis: <strong>todavía no se ha ejecutado</strong>";
+                return;
+            }
+            let origen = "";
+            if (ejecucion.tipo === "AUTOMATICO") {
+                origen = " · automático (tarea diaria)";
+            } else if (ejecucion.tipo === "MANUAL") {
+                origen = ` · manual${ejecucion.usuario ? `, por ${escaparRecomendacion(ejecucion.usuario)}` : ""}`;
+            }
+            texto.innerHTML = `Último análisis: <strong>${escaparRecomendacion(formatearFechaRecomendacion(ejecucion.fecha))}</strong>${origen}`;
+        }
+
         function renderizarRecomendaciones(recomendaciones) {
             if (!recomendaciones.length) {
                 const estadoSeleccionado = filtroEstadoRecomendacion.value;
                 listaRecomendaciones.innerHTML = estadoSeleccionado
                     ? `<p>No hay recomendaciones con estado «${escaparRecomendacion(filtroEstadoRecomendacion.selectedOptions[0].textContent)}» que coincidan con los filtros seleccionados.</p>`
-                    : "<p>No hay recomendaciones. Selecciona «Analizar ahora» para revisar las ventas.</p>";
+                    : "<p>No hay recomendaciones pendientes ni revisadas. Las aceptadas y descartadas se consultan con el filtro «Estado». Selecciona «Analizar ahora» para revisar las ventas.</p>";
                 return;
             }
             listaRecomendaciones.innerHTML = recomendaciones.map(tarjetaRecomendacion).join("");
@@ -375,11 +401,13 @@ header('Expires: 0');
             const resultado = await solicitarRecomendaciones({ query: parametros.toString() });
 
             umbralUnidades.value = resultado.data.configuracion.umbral_unidades;
-            fechaUmbral.textContent = `Actualizado: ${formatearFechaRecomendacion(resultado.data.configuracion.fecha_actualizacion)}`;
+            fechaUmbral.textContent = `Umbral actualizado: ${formatearFechaRecomendacion(resultado.data.configuracion.fecha_actualizacion)}`;
+            mostrarUltimoAnalisis(resultado.data.configuracion.ultima_ejecucion);
             totalRecomendaciones.textContent = resultado.data.conteos.total;
             recomendacionesPendientes.textContent = resultado.data.conteos.pendientes;
             recomendacionesRevisadas.textContent = resultado.data.conteos.revisadas;
             const conteosPorEstado = {
+                TODAS: resultado.data.conteos.total,
                 PENDIENTE: resultado.data.conteos.pendientes,
                 REVISADA: resultado.data.conteos.revisadas,
                 ACEPTADA: resultado.data.conteos.aceptadas,
@@ -451,7 +479,7 @@ header('Expires: 0');
                     body: JSON.stringify({ accion: "generar" })
                 });
                 mensajeRecomendaciones.textContent =
-                    `Análisis completado. Recomendaciones nuevas: ${resultado.data.creadas} · Alternativas sugeridas: ${resultado.data.alternativas_creadas ?? 0}.`;
+                    `Análisis completado. Recomendaciones nuevas: ${resultado.data.creadas} · Actualizadas (ya existían): ${resultado.data.actualizadas ?? 0} · Alternativas sugeridas: ${resultado.data.alternativas_creadas ?? 0}.`;
                 paginadorRecomendaciones.reiniciar();
                 await cargarRecomendaciones(1);
             } catch (error) {
