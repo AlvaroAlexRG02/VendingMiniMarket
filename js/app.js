@@ -151,7 +151,7 @@ function inicializarNavegacionLateral() {
             nombre: "Inventario",
             ruta: "inventario/inventario.php",
             icono: "fa-clipboard-list",
-            rutasActivas: ["inventario/inventario.php", "inventario/movimientos.html"]
+            rutasActivas: ["inventario/inventario.php", "inventario/movimientos.php"]
         },
         {
             nombre: "Pedidos",
@@ -3801,7 +3801,7 @@ function crearFilaInventarioVending(producto, movimientos) {
     const enlace = document.createElement("a");
 
     enlace.href =
-        `movimientos.html?producto=${encodeURIComponent(producto.id)}`;
+        `movimientos.php?producto=${encodeURIComponent(producto.id)}`;
     enlace.className = "boton-accion accion-info";
     enlace.title = "Registrar movimiento";
     enlace.setAttribute("aria-label", "Registrar movimiento del producto");

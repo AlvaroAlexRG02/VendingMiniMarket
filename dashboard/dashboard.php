@@ -237,7 +237,7 @@ header("Expires: 0");
                     <div class="tarjeta-estadistica-cambio" id="detalleStockDashboard">Productos que requieren atención</div>
                 </a>
 
-                <a href="../inventario/movimientos.html" title="Ver movimientos" class="tarjeta-estadistica tarjeta-enlace">
+                <a href="../inventario/movimientos.php" title="Ver movimientos" class="tarjeta-estadistica tarjeta-enlace">
                     <div class="tarjeta-estadistica-encabezado">
                         <div class="tarjeta-estadistica-icono">
                             <i class="fa-solid fa-right-left"></i>
@@ -307,7 +307,7 @@ header("Expires: 0");
                         </div>
 
                         <a
-                            href="../inventario/movimientos.html"
+                            href="../inventario/movimientos.php"
                             class="enlace-ver-todo"
                         >
                             Ver todos
