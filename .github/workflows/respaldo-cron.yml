@@ -5,7 +5,8 @@ on:
     branches: ['fix/respaldos-sin-docker']
   workflow_dispatch: {}
   schedule:
-    - cron: '15 6 * * *' # 00:15 en Costa Rica
+    - cron: '15 2 * * *'
+      timezone: 'America/Costa_Rica'
 
 permissions:
   contents: read
