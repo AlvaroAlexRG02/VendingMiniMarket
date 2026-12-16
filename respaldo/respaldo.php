@@ -19,6 +19,8 @@ header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 header("Pragma: no-cache");
 header("Expires: 0");
 
+$_SESSION['csrf_respaldo'] ??= bin2hex(random_bytes(32));
+
 $nombreUsuario = trim(
     ($_SESSION["usuario"]["nombre"] ?? "") . " " .
     ($_SESSION["usuario"]["apellido"] ?? "")
@@ -33,6 +35,7 @@ $rolUsuario = $_SESSION["usuario"]["nombre_rol"] ?? "Usuario";
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Gestión de respaldos de Vending Mini Market">
+    <meta name="csrf-respaldo" content="<?= htmlspecialchars($_SESSION['csrf_respaldo'], ENT_QUOTES, 'UTF-8') ?>">
     <title>Respaldos | Vending Mini Market</title>
     <?php vmEstilosGlobales(); ?>
     <style>
@@ -84,6 +87,28 @@ $rolUsuario = $_SESSION["usuario"]["nombre_rol"] ?? "Usuario";
             .respaldo-encabezado { align-items: flex-start; flex-direction: column; }
             .respaldo-tarjeta { padding: 16px; }
         }
+        .respaldo-acciones { display:flex; flex-wrap:wrap; gap:10px; }
+        .respaldo-tarjeta h2 { color:var(--azul-marino); }
+        .respaldo-tarjeta .respaldo-nota { color:#526177; font-size:14px; margin:16px 0 0; }
+        .respaldo-tabla table { font-size:14px; }
+        .respaldo-tabla td { white-space:normal; }
+        .respaldo-tabla tr:last-child td { border-bottom:0; }
+        .respaldo-descarga { display:inline-flex; align-items:center; gap:6px; padding:8px 12px;
+            border-radius:8px; background:#eaf1fe; color:#194bb3; font:inherit; font-weight:600;
+            border:1px solid transparent; cursor:pointer; white-space:nowrap; }
+        .respaldo-descarga:hover { border-color:currentColor; }
+        .respaldo-descarga:disabled { cursor:wait; opacity:.65; }
+        .respaldo-no-disponible { color:#64748b; }
+        .respaldo-mensaje:empty { display:none; }
+        .respaldo-mensaje.exito { color:#166534; }
+        @media(max-width:1100px) {
+            .respaldo-tabla table, .respaldo-tabla tbody, .respaldo-tabla tr { display:block; }
+            .respaldo-tabla thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+            .respaldo-tabla tr { border-top:1px solid #d5dce6; padding:12px 0; }
+            .respaldo-tabla td { display:flex; align-items:center; gap:12px; padding:6px 0; border:0;
+                text-align:right; justify-content:space-between; overflow-wrap:anywhere; }
+            .respaldo-tabla td[data-campo]::before { content:attr(data-campo); font-weight:600; text-align:left; }
+        }
     </style>
 </head>
 <body class="pagina-app">
@@ -96,23 +121,26 @@ $rolUsuario = $_SESSION["usuario"]["nombre_rol"] ?? "Usuario";
             <section class="encabezado-pagina respaldo-encabezado">
                 <div>
                     <h1><i class="fa-solid fa-database"></i> Gestión de respaldos</h1>
-                    <p>Consulta el historial y genera respaldos de la base de datos.</p>
-                    <p>Para automatizarlos, programe <code>scripts/ejecutar_respaldo_automatico.php</code> en el Programador de tareas de Windows a las 02:00. El equipo debe estar encendido y Docker disponible.</p>
+                    <p>Consultá los respaldos y descargá las copias verificadas.</p>
                 </div>
-                <button type="button" id="btnRegistrarRespaldo" class="boton boton-azul">
-                    <i class="fa-solid fa-database"></i> Generar respaldo
-                </button>
+                <div class="respaldo-acciones">
+                    <button type="button" id="btnActualizar" class="boton boton-borde">Actualizar</button>
+                    <button type="button" id="btnRegistrarRespaldo" class="boton boton-azul">
+                        <i class="fa-solid fa-database"></i> Generar respaldo
+                    </button>
+                </div>
             </section>
 
             <p id="mensajeRespaldo" class="respaldo-mensaje" role="status" aria-live="polite"></p>
 
             <section class="respaldo-tarjeta" aria-labelledby="tituloUltimoRespaldo">
-                <h2 id="tituloUltimoRespaldo"><i class="fa-solid fa-clock-rotate-left"></i> Último respaldo</h2>
+                <h2 id="tituloUltimoRespaldo"><i class="fa-solid fa-clock-rotate-left"></i> Último respaldo automático</h2>
                 <div class="respaldo-resumen">
-                    <div class="respaldo-dato"><h3>Fecha y hora</h3><p id="fechaUltimoRespaldo">Cargando...</p></div>
+                    <div class="respaldo-dato"><h3>Fecha y hora de Costa Rica</h3><p id="fechaUltimoRespaldo">Cargando...</p></div>
                     <div class="respaldo-dato"><h3>Estado</h3><p id="estadoUltimoRespaldo">Cargando...</p></div>
-                    <div class="respaldo-dato"><h3>Tipo</h3><p id="tipoUltimoRespaldo">Cargando...</p></div>
+                    <div class="respaldo-dato"><h3>Días seguidos con copia verificada</h3><p id="diasRespaldados">Cargando...</p></div>
                 </div>
+                <p class="respaldo-nota">El conteo incluye solo respaldos automáticos verificados en la nube. Las copias manuales quedan en el historial.</p>
             </section>
 
             <section class="respaldo-tarjeta" aria-labelledby="tituloHistorialRespaldos">
@@ -120,13 +148,14 @@ $rolUsuario = $_SESSION["usuario"]["nombre_rol"] ?? "Usuario";
                 <div class="respaldo-tabla" id="contenedorTablaRespaldos">
                     <table>
                         <thead>
-                            <tr><th>Fecha</th><th>Tipo</th><th>Estado</th><th>Cobertura</th><th>Usuario</th></tr>
+                            <tr><th>Fecha</th><th>Tipo</th><th>Estado</th><th>Cobertura</th><th>Usuario</th><th>Archivo</th></tr>
                         </thead>
                         <tbody id="tablaRespaldos">
-                            <tr><td colspan="5">Cargando respaldos...</td></tr>
+                            <tr><td colspan="6">Cargando respaldos...</td></tr>
                         </tbody>
                     </table>
                 </div>
+                <p class="respaldo-nota">Para abrir un ZIP necesitás la clave de respaldo. Las copias locales se conservan en el equipo donde se generaron.</p>
             </section>
         </main>
     </div>
@@ -136,7 +165,8 @@ $rolUsuario = $_SESSION["usuario"]["nombre_rol"] ?? "Usuario";
     <script>
         const fechaUltimoRespaldo = document.getElementById("fechaUltimoRespaldo");
         const estadoUltimoRespaldo = document.getElementById("estadoUltimoRespaldo");
-        const tipoUltimoRespaldo = document.getElementById("tipoUltimoRespaldo");
+        const diasRespaldados = document.getElementById("diasRespaldados");
+        const actualizar = document.getElementById("btnActualizar");
         const tablaRespaldos = document.getElementById("tablaRespaldos");
         const mensajeRespaldo = document.getElementById("mensajeRespaldo");
         const botonRegistrarRespaldo = document.getElementById("btnRegistrarRespaldo");
@@ -163,7 +193,9 @@ $rolUsuario = $_SESSION["usuario"]["nombre_rol"] ?? "Usuario";
             const fechaObjeto = new Date(fecha);
             return Number.isNaN(fechaObjeto.getTime())
                 ? String(fecha)
-                : fechaObjeto.toLocaleString("es-CR");
+                : fechaObjeto.toLocaleString("es-CR", {
+                    timeZone: "America/Costa_Rica", dateStyle: "short", timeStyle: "short"
+                });
         }
 
         function formatearEstado(estado) {
@@ -180,7 +212,60 @@ $rolUsuario = $_SESSION["usuario"]["nombre_rol"] ?? "Usuario";
             return `<span class="estado-badge ${clase}">${escaparHTML(valor)}</span>`;
         }
 
+        // La fecha de negocio en Costa Rica se mantiene en UTC-6 todo el año.
+        function contarDias(automaticos, ahora = Date.now()) {
+            const diaCR = ms => Math.floor((ms - 6 * 3600000) / 86400000);
+            const dias = new Set(automaticos.filter(r => r.estado === "EXITOSO" && r.archivo)
+                .map(r => diaCR(Date.parse(r.fecha_inicio))).filter(Number.isFinite));
+            let ultimo = diaCR(ahora);
+            if (!dias.has(ultimo)) ultimo--;
+            let total = 0;
+            while (dias.has(ultimo - total)) total++;
+            return total;
+        }
+
+        function mostrarArchivo(r) {
+            if (r.archivo && r.estado === "EXITOSO" && Number.isSafeInteger(Number(r.id_respaldo))) {
+                return `<button type="button" class="respaldo-descarga" data-id="${Number(r.id_respaldo)}"
+                    title="${escaparHTML(r.archivo)}"><i class="fa-solid fa-download"></i>Descargar ZIP</button>`;
+            }
+            return `<span class="respaldo-no-disponible">${r.local ? "Copia local" : "Sin descarga"}</span>`;
+        }
+
+        function mensaje(texto, exito = false) {
+            mensajeRespaldo.classList.toggle("exito", exito);
+            mensajeRespaldo.textContent = texto;
+        }
+
+        tablaRespaldos.addEventListener("click", async evento => {
+            const boton = evento.target.closest("button[data-id]");
+            if (!boton) return;
+            const fila = respaldosCargados.find(r => String(r.id_respaldo) === boton.dataset.id);
+            if (!fila?.archivo) return;
+            boton.disabled = true;
+            mensaje("");
+            try {
+                const resp = await fetch("../api/respaldo/descargar.php?id=" + encodeURIComponent(boton.dataset.id), {cache:"no-store"});
+                if (!resp.ok || !resp.headers.get("content-type")?.startsWith("application/zip")) {
+                    throw new Error("No se pudo verificar la copia. Revisá tu sesión y el almacenamiento.");
+                }
+                const blob = await resp.blob();
+                if (!blob.size) throw new Error("La copia está vacía.");
+                const enlace = document.createElement("a");
+                enlace.href = URL.createObjectURL(blob);
+                enlace.download = fila.archivo;
+                enlace.click();
+                setTimeout(() => URL.revokeObjectURL(enlace.href), 30000);
+            } catch (error) {
+                mensaje(error.message);
+                mensajeRespaldo.scrollIntoView({block:"nearest"});
+            } finally {
+                boton.disabled = false;
+            }
+        });
+
         async function cargarRespaldos() {
+            actualizar.disabled = true;
             try {
                 const respuesta = await fetch("../api/respaldo/listar.php", {
                     headers: { "Accept": "application/json" }
@@ -194,41 +279,52 @@ $rolUsuario = $_SESSION["usuario"]["nombre_rol"] ?? "Usuario";
                 if (respaldos.length === 0) {
                     fechaUltimoRespaldo.textContent = "Sin registros";
                     estadoUltimoRespaldo.textContent = "Sin registros";
-                    tipoUltimoRespaldo.textContent = "Sin registros";
+                    diasRespaldados.textContent = "0";
                     respaldosCargados = [];
                     paginador.paginar(respaldosCargados);
-                    tablaRespaldos.innerHTML = '<tr><td colspan="5">No hay respaldos registrados.</td></tr>';
+                    tablaRespaldos.innerHTML = '<tr><td colspan="6">No hay respaldos registrados.</td></tr>';
                     return;
                 }
 
-                const ultimo = respaldos[0];
-                fechaUltimoRespaldo.textContent = formatearFecha(ultimo.fecha_inicio);
-                estadoUltimoRespaldo.innerHTML = formatearEstado(ultimo.estado);
-                tipoUltimoRespaldo.textContent = ultimo.tipo || "-";
+                const automaticos = respaldos.filter(r => r.tipo === "AUTOMATICO");
+                const ultimo = automaticos[0];
+                fechaUltimoRespaldo.textContent = ultimo ? formatearFecha(ultimo.fecha_inicio) : "Sin registros";
+                estadoUltimoRespaldo.innerHTML = ultimo ? formatearEstado(ultimo.estado) : "Sin registros";
+                diasRespaldados.textContent = String(contarDias(automaticos));
                 respaldosCargados = respaldos;
                 renderRespaldos();
             } catch (error) {
                 console.error("Error consultando respaldos:", error);
                 fechaUltimoRespaldo.textContent = "No disponible";
                 estadoUltimoRespaldo.textContent = "No disponible";
-                tipoUltimoRespaldo.textContent = "No disponible";
-                tablaRespaldos.innerHTML = '<tr><td colspan="5">No fue posible cargar los respaldos.</td></tr>';
-                mensajeRespaldo.textContent = error.message || "Error al consultar los respaldos.";
+                diasRespaldados.textContent = "No disponible";
+                respaldosCargados = [];
+                paginador.paginar([]);
+                tablaRespaldos.innerHTML = '<tr><td colspan="6">No fue posible cargar los respaldos.</td></tr>';
+                mensaje(error.message || "Error al consultar los respaldos.");
+            } finally {
+                actualizar.disabled = false;
             }
         }
 
         function renderRespaldos() {
             tablaRespaldos.innerHTML = paginador.paginar(respaldosCargados).map((respaldo) => `
                 <tr>
-                    <td>${escaparHTML(formatearFecha(respaldo.fecha_inicio))}</td>
-                    <td>${escaparHTML(respaldo.tipo || "-")}</td>
-                    <td>${formatearEstado(respaldo.estado)}</td>
-                    <td>${escaparHTML(respaldo.cobertura || "-")}</td>
-                    <td>${escaparHTML(respaldo.usuario || "-")}</td>
+                    <td data-campo="Fecha">${escaparHTML(formatearFecha(respaldo.fecha_inicio))}</td>
+                    <td data-campo="Tipo">${escaparHTML(respaldo.tipo || "-")}</td>
+                    <td data-campo="Estado">${formatearEstado(respaldo.estado)}</td>
+                    <td data-campo="Cobertura">${escaparHTML(respaldo.cobertura || "-")}</td>
+                    <td data-campo="Usuario">${escaparHTML(respaldo.usuario || "-")}</td>
+                    <td data-campo="Archivo">${mostrarArchivo(respaldo)}</td>
                 </tr>
             `).join("");
         }
 
+        actualizar.addEventListener("click", () => {
+            mensaje("");
+            paginador.reiniciar();
+            cargarRespaldos();
+        });
         botonRegistrarRespaldo.addEventListener("click", async () => {
             mensajeRespaldo.textContent = "";
             botonRegistrarRespaldo.disabled = true;
@@ -237,19 +333,21 @@ $rolUsuario = $_SESSION["usuario"]["nombre_rol"] ?? "Usuario";
             try {
                 const respuesta = await fetch("../api/respaldo/registrar.php", {
                     method: "POST",
-                    headers: { "Accept": "application/json" }
+                    headers: { "Accept": "application/json",
+                        "X-CSRF-Token": document.querySelector('meta[name="csrf-respaldo"]').content }
                 });
                 const resultado = await respuesta.json();
                 if (!respuesta.ok || !resultado.success) {
                     throw new Error(resultado.message || "No fue posible generar el respaldo.");
                 }
 
-                mensajeRespaldo.textContent = `Respaldo generado: ${resultado.archivo} (${resultado.tamano} bytes).`;
-                await cargarRespaldos();
+                mensaje(`Respaldo generado y verificado. ${resultado.archivo} (${resultado.tamano} bytes).`, true);
             } catch (error) {
                 console.error("Error generando respaldo:", error);
-                mensajeRespaldo.textContent = error.message || "Ocurrió un error al generar el respaldo.";
+                mensaje(error.message || "Ocurrió un error al generar el respaldo.");
             } finally {
+                paginador.reiniciar();
+                await cargarRespaldos();
                 botonRegistrarRespaldo.disabled = false;
                 botonRegistrarRespaldo.innerHTML = '<i class="fa-solid fa-database"></i> Generar respaldo';
             }

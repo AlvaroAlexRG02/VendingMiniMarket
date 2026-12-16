@@ -28,7 +28,11 @@ if (!esAdministradorOGerente()) {
     exit;
 }
 
+require_once __DIR__ . '/../../scripts/almacen_respaldo.php';
+header('Cache-Control: no-store');
+
 try {
+    $pdo->exec("SET TIME ZONE 'America/Costa_Rica'");
 
     $consulta = $pdo->query("
         SELECT
@@ -40,12 +44,11 @@ try {
                 COALESCE(u.apellido, '')
             ) AS usuario,
             r.tipo,
-            r.fecha_inicio,
+            to_char(r.fecha_inicio::timestamptz, 'YYYY-MM-DD\"T\"HH24:MI:SSTZH:TZM') AS fecha_inicio,
             r.fecha_fin,
             r.estado,
             r.cobertura,
             r.referencia,
-            r.observaciones,
             r.fecha_registro
         FROM respaldo r
         LEFT JOIN usuario u
@@ -53,7 +56,18 @@ try {
         ORDER BY r.fecha_inicio DESC, r.id_respaldo DESC
     ");
 
-    $respaldos = $consulta->fetchAll();
+    $respaldos = $consulta->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($respaldos as &$fila) {
+        $ref = (string)$fila['referencia'];
+        $fila['usuario'] = $fila['tipo'] === 'AUTOMATICO' ? 'Sistema' : (trim($fila['usuario']) ?: '—');
+        $fila['archivo'] = null;
+        $fila['local'] = $fila['estado'] === 'EXITOSO' && str_starts_with($ref, 'respaldo/archivos/');
+        if ($fila['estado'] === 'EXITOSO' && vmmReferenciaValida($ref)) {
+            $fila['archivo'] = vmmNombreDescarga($ref);
+        }
+        unset($fila['referencia']);
+    }
+    unset($fila);
 
     echo json_encode([
         "success" => true,

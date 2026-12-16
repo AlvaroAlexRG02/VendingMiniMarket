@@ -1,86 +1,61 @@
-# Respaldo automático de la base de datos
+# Respaldos de Vending Mini Market
 
-## Situación actual
+## Qué aparece en la página
 
-Hoy el respaldo (`pg_dump` vía Docker) se genera manualmente desde **Respaldos**
-(`respaldo/respaldo.php`) o ejecutando `scripts/ejecutar_respaldo_automatico.php`
-en la PC de un compañero, porque es la única máquina con Docker Desktop
-disponible para correr `scripts/generar_respaldo.php` (usa
-`docker run ... pg_dump` para evitar el desfase de versión entre el cliente
-`pg_dump` y el Postgres de Supabase). El archivo `.sql` queda en
-`respaldo/archivos` de esa PC; la tabla `respaldo` solo guarda la referencia
-como texto.
+En **Respaldos**, Administración y Gerencia General pueden revisar el último intento automático, la fecha de Costa Rica, el historial y los ZIP que pueden descargar. **Actualizar** vuelve a consultar la tabla. Un registro con **Copia local** corresponde al equipo que generó ese archivo. No se suben archivos anteriores por cuenta propia.
 
-## Automatización con GitHub Actions (self-hosted runner)
+El contador toma las fechas consecutivas con al menos un automático exitoso del nuevo flujo. Cuenta desde hoy o desde ayer si aún no hay un éxito hoy. Dos ejecuciones del mismo día cuentan una vez. Las copias manuales y los registros locales quedan fuera del conteo. Si se borra un objeto después de verificarlo, el historial conserva el resultado original y la descarga vuelve a validar el objeto.
 
-`.github/workflows/respaldo-cron.yml` dispara el respaldo todos los días a
-las 00:15 hora de Costa Rica (también se puede ejecutar manualmente desde la
-pestaña **Actions** del repositorio con "Run workflow").
+## Paso 1 · Probar la rama sin secretos
 
-Un runner **hospedado por GitHub** (como el que usa
-`.github/workflows/recomendaciones-cron.yml`) corre en la nube de GitHub y no
-puede escribir archivos en una PC específica. Para seguir guardando el
-respaldo en el mismo lugar de siempre, sin subirlo a ningún servicio externo,
-el workflow usa un **runner self-hosted** registrado en esa PC: GitHub solo
-avisa cuándo ejecutar el job, pero el trabajo (Docker, PHP, el archivo `.sql`)
-ocurre íntegramente en esa máquina, igual que hoy.
+1. Subir la rama `fix/respaldos-sin-docker`. En **Actions → Respaldos de Vending Mini Market**, verificar **Prueba aislada sin secretos**.
+2. Revisar que el trabajo muestre la restauración en una segunda base temporal. Tanto el envío a esa rama como **Run workflow** ejecutan solo la prueba. No crean respaldos reales ni registros en Supabase.
+3. En un entorno Linux con PHP 8.3, extensiones PDO PostgreSQL, cURL y ZIP con AES, Node, Python 3, OpenSSL y las herramientas de PostgreSQL en el PATH, se puede repetir con `bash .github/respaldos/probar.sh` como usuario sin privilegios.
 
-### 1. Registrar el runner en GitHub
+## Paso 2 · Revisar antes de activar
 
-1. En el repositorio: **Settings → Actions → Runners → New self-hosted
-   runner → Windows**.
-2. Copie el token de registro que muestra esa pantalla (es de un solo uso y
-   expira a los pocos minutos).
-3. En la PC de tu compañero, cree una carpeta **aparte** del proyecto (por
-   ejemplo `C:\actions-runner`) y siga los pasos que GitHub muestra ahí
-   mismo para descargar y extraer el runner.
-4. Configúrelo con la etiqueta que usa el workflow:
+- En Supabase revisar **Database → Backups** y el espacio disponible en **Storage**. Los respaldos administrados del proveedor son independientes del historial de la aplicación.
+- En SQL Editor ejecutar esta consulta de lectura. Verificar que la referencia admita al menos 97 caracteres y que existan las tablas de historial y auditoría.
 
-   ```powershell
-   .\config.cmd --url https://github.com/AlvaroAlexRG02/VendingMiniMarket `
-     --token <EL_TOKEN_QUE_MOSTRÓ_GITHUB> `
-     --labels respaldo-vendingminimarket `
-     --name respaldo-pc-isaac
-   ```
+```sql
+SELECT current_setting('server_version') AS version_postgresql,
+       to_regclass('public.respaldo') AS historial,
+       to_regclass('public.bitacora_auditoria') AS bitacora,
+       (SELECT character_maximum_length FROM information_schema.columns
+         WHERE table_schema='public' AND table_name='respaldo'
+           AND column_name='referencia') AS limite_referencia;
+```
 
-### 2. Dejarlo corriendo de forma confiable
+- Revisar el uso de `public` en el proyecto. El ZIP contiene el esquema y los datos de la aplicación en `public`, sin propietarios ni permisos globales. Los archivos de Storage, facturas adjuntas, roles de PostgreSQL y esquemas administrados como Auth requieren sus propios mecanismos de recuperación.
+- Preparar en el mismo proyecto el bucket **privado** `respaldos-vmm`. Restringir lectura y escritura a servicios autorizados. Configurar el límite de tamaño según los archivos reales. Acordar una retención y revisar el espacio periódicamente. No hay borrado automático.
+- Guardar la clave del ZIP en un gestor de contraseñas y mantener una copia independiente. Sin esa clave, ni el equipo ni la aplicación podrán extraer el SQL. Conservar también las claves anteriores al rotar.
+- Los respaldos antiguos que hayan quedado versionados en Git requieren una revisión independiente. No publicar SQL, ZIP ni claves en el repositorio.
 
-Docker Desktop en Windows necesita una sesión de usuario con la que inició
-sesión; por eso **no se recomienda instalar el runner como Windows Service
-con la cuenta del sistema** (`LocalSystem`), porque normalmente no tiene
-acceso al demonio de Docker Desktop de ese usuario.
+## Paso 3 · Configurar ambiente y permisos
 
-La forma más simple y confiable:
+En **Settings → Environments** crear `respaldos` con despliegues restringidos a `main`. Revisar quién puede modificar los flujos. Configurar las variables sin compartir los valores en el chat, en capturas o en el código.
 
-1. Configure Windows para iniciar sesión automáticamente con la cuenta de tu
-   compañero al encender la PC (o deje la sesión siempre iniciada).
-2. Configure Docker Desktop para iniciarse al iniciar sesión (**Settings →
-   General → Start Docker Desktop when you log in**).
-3. Cree una tarea en el **Programador de tareas de Windows** que, al iniciar
-   sesión ese usuario, ejecute `run.cmd` dentro de la carpeta del runner
-   (`C:\actions-runner\run.cmd`). Esto mantiene el runner escuchando mientras
-   la PC esté encendida, sin depender de que alguien lo inicie manualmente.
-4. Mantenga esa PC encendida (no en suspensión) en el horario del respaldo.
+| Configuración | Dónde va | Contenido |
+| --- | --- | --- |
+| `VMM_PG_MAJOR` | Variable del entorno de GitHub | Versión mayor del servidor, por ejemplo 17 si la consulta devuelve 17.x. |
+| `DB_HOST`, `DB_USER`, `DB_PASSWORD` | Secretos de ese entorno | Conexión de sesión de Supabase, puerto 5432 y base postgres. Usar un usuario de respaldo con lectura de todos los datos necesarios, acceso a las secuencias y escritura en historial y bitácora. |
+| `VMM_SUPABASE_REF` | Secretos de GitHub y variables cifradas en DigitalOcean | Identificador de 20 caracteres del proyecto. |
+| `VMM_STORAGE_KEY` | Secretos de GitHub y variables cifradas en DigitalOcean | Clave privada de servidor de Supabase de tipo `sb_secret_`. Tiene privilegios amplios. Crear claves separadas por servicio para poder revocarlas individualmente. |
+| `VMM_ZIP_KEY` | Secretos de GitHub y variables cifradas en DigitalOcean | Contraseña aleatoria de al menos 24 caracteres para el ZIP AES-256. |
+| `VMM_PG_DUMP` | Opcional en DigitalOcean o Laragon | Ruta al ejecutable nativo de pg_dump si no está en el PATH. |
 
-Si el runner no está disponible a las 00:15, GitHub deja el job en cola y lo
-ejecuta en cuanto el runner vuelve a conectarse — no se pierde, pero puede
-correr más tarde ese día.
+La consulta y la descarga de la página funcionan sin instalar PostgreSQL en la computadora de Isaac. El botón **Generar respaldo** sí requiere `pg_dump` compatible, `proc_open` y PHP con cURL y ZIP AES en el servidor que atiende el botón. Comprobarlo antes de desplegar. La automatización instala su propio cliente en GitHub. Para DigitalOcean conservar las variables de conexión existentes y verificar que usen una conexión de sesión o directa.
 
-### 3. Verificar
+## Paso 4 · Validar en el proyecto
 
-- En `respaldo-pc-isaac` debe aparecer **Idle** en Settings → Actions →
-  Runners.
-- Desde la pestaña **Actions**, ejecute manualmente "Generar respaldo
-  automático de la base de datos" (`workflow_dispatch`) y confirme que el job
-  corre en ese runner, que Docker genera el `.sql` en `respaldo/archivos` y
-  que aparece un registro nuevo en **Respaldos** dentro de la aplicación.
+1. En un entorno autorizado de prueba, generar una copia manual desde la página. Comprobar que llegue al bucket privado, que aparezca una sola fila y que la bitácora registre el mismo resultado.
+2. Descargar el ZIP desde la página con una cuenta autorizada. Abrir con una herramienta compatible con ZIP AES-256, como 7-Zip, y la contraseña de la copia.
+3. Usar una base vacía y aislada, con los requisitos de funciones y extensiones del proyecto. Restaurar mediante un cliente psql actualizado y compatible. Verificar el destino antes de ejecutar y comparar tablas y datos de control.
 
-### Mantenimiento
+```sh
+psql -X -h 127.0.0.1 -d vmm_prueba_vacia -v ON_ERROR_STOP=1 --single-transaction -f vending.sql
+```
 
-- Si la ruta del proyecto en esa PC cambia, actualice
-  `working-directory` en `.github/workflows/respaldo-cron.yml`.
-- Si PHP no se detecta automáticamente, agregue la ruta correcta del
-  `php.exe` de esa instalación de XAMPP a la lista `$rutasPhp` del mismo
-  workflow.
-- Si se reemplaza esa PC por otra, repita el registro del runner (paso 1) en
-  la máquina nueva con la misma etiqueta `respaldo-vendingminimarket`.
+4. Tras validar la nueva solución, integrar en `main` y desplegar con los ajustes del equipo. El cron solicita un respaldo diario a las 00:15 de Costa Rica. La hora de inicio puede variar. Evitar que un proceso local anterior duplique el cron.
+5. Revisar tres días seguidos con **AUTOMATICO / EXITOSO** en la página, además de descargar y restaurar una muestra real en un entorno aislado. Si falla la conexión o GitHub no inicia el trabajo, puede faltar una fila. Revisar también Actions.
+6. Si falla el almacenamiento, el sistema guarda el intento como fallido cuando la base admite escritura. Si se guardó el objeto y luego falló el registro, comprobar los archivos del bucket antes de reintentar.
