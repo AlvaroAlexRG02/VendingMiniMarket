@@ -108,7 +108,11 @@ header("Expires: 0");
                     <h1>Dashboard</h1>
 
                     <p id="mensajeBienvenidaDashboard">
-                        Bienvenido al sistema Vending Mini Market
+                        <?= htmlspecialchars(
+                            $ubicacionUsuario["todas"] ? "Todas las tiendas" : $ubicacionUsuario["texto"],
+                            ENT_QUOTES,
+                            "UTF-8"
+                        ) ?>
                     </p>
 
                     <?php if (!$ubicacionUsuario["sin_ubicacion"]): ?>
