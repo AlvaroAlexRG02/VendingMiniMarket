@@ -1,0 +1,68 @@
+name: Generar respaldo automático de la base de datos
+
+# Módulo Respaldo: dispara diariamente el respaldo de la base de datos sin
+# depender de que una persona lo ejecute manualmente desde
+# respaldo/respaldo.php.
+#
+# El respaldo usa "docker run ... pg_dump" (ver scripts/generar_respaldo.php)
+# para evitar el desfase de versión entre el cliente pg_dump y el Postgres
+# de Supabase. Por eso este job corre en un runner "self-hosted" registrado
+# en la PC donde hoy se ejecuta manualmente (la única con Docker Desktop
+# disponible para esto), en vez de un runner de GitHub en la nube: así el
+# archivo .sql se sigue guardando en el mismo lugar de siempre
+# (respaldo/archivos), sin subirlo a ningún servicio externo.
+#
+# Requiere en esa PC:
+#   - Docker Desktop iniciado.
+#   - El proyecto ya clonado con config/database.local.php configurado
+#     (igual que para ejecutarlo manualmente hoy).
+#   - Un runner self-hosted registrado con la etiqueta
+#     "respaldo-vendingminimarket" (ver docs/RespaldoAutomatico.md).
+
+on:
+  schedule:
+    # 06:15 UTC = 00:15 hora de Costa Rica.
+    - cron: "15 6 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  respaldar:
+    runs-on: [self-hosted, respaldo-vendingminimarket]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell
+        working-directory: 'C:\Users\isaac\Documents\GitHub\VendingMiniMarket'
+    steps:
+      - name: Ejecutar el generador de respaldo en esta PC
+        run: |
+          $rutasPhp = @(
+            "C:\xampp\php\php.exe",
+            "C:\xampp8\php\php.exe",
+            "C:\xampp\php8\php.exe"
+          )
+
+          $php = $null
+          foreach ($ruta in $rutasPhp) {
+            if (Test-Path $ruta) {
+              $php = $ruta
+              break
+            }
+          }
+
+          if (-not $php) {
+            $comando = Get-Command php -ErrorAction SilentlyContinue
+            if ($comando) {
+              $php = $comando.Source
+            }
+          }
+
+          if (-not $php) {
+            Write-Error "No se encontró php.exe. Agregue la ruta correcta en la lista de este workflow (.github/workflows/respaldo-cron.yml) o agregue la carpeta de PHP al PATH del usuario que ejecuta el runner."
+            exit 1
+          }
+
+          Write-Host "Usando PHP en: $php"
+
+          & $php scripts\ejecutar_respaldo_automatico.php
+          exit $LASTEXITCODE
