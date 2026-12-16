@@ -36,8 +36,10 @@ La entrada que antes se mostraba en Reportes se retiró; el acceso está en el m
 2. Se suman unidades por tienda, producto y día.
 3. La consulta analiza productos activos que tengan ventas en el periodo o inventario registrado en una ubicación activa. Productos sin ventas y sin existencia registrada no forman parte de los candidatos.
 4. Se guarda el periodo, las unidades, el umbral aplicado, las ventas diarias, la existencia actual agregada y las ubicaciones.
-5. Se evita crear otra recomendación pendiente o revisada para el mismo producto y tienda. Una recomendación aceptada o descartada no bloquea una futura recomendación nueva.
-6. La generación se inicia manualmente con **Analizar ahora**; no hay una tarea programada para este módulo.
+5. No se duplican recomendaciones. Antes de crear una sugerencia se verifica si ya existe una pendiente o revisada para el mismo producto y tienda; si existe, se actualiza (periodo, unidades vendidas, ventas por día, existencia, ubicaciones y umbral) en lugar de crear otra. Además, no se vuelve a sugerir un producto que se aceptó o descartó en esa tienda durante los últimos 30 días. Ejecutar «Analizar ahora» dos veces seguidas no aumenta la cantidad total.
+6. Cada análisis, manual («Analizar ahora») o automático (tarea diaria), queda registrado en la bitácora con la acción `ANALISIS`. La pantalla muestra la fecha y hora reales del último análisis y si fue manual o automático.
+7. La lista muestra por defecto solo las recomendaciones por atender (pendientes y revisadas). Las aceptadas y descartadas se consultan con el filtro «Estado» (o «Todos los estados»).
+8. La generación se puede iniciar manualmente con **Analizar ahora** y también la ejecuta la tarea diaria de GitHub Actions (`recomendaciones-cron.yml`).
 
 ## Alternativas de producto (HU-55)
 
