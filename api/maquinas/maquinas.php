@@ -158,7 +158,7 @@ function auditar(string $accion, ?array $antes, ?array $despues): void
         ':accion'     => $accion,
         ':anterior'   => $antes !== null ? json_encode($antes, JSON_UNESCAPED_UNICODE) : null,
         ':nuevo'      => $despues !== null ? json_encode($despues, JSON_UNESCAPED_UNICODE) : null,
-        ':ip'         => $_SERVER['REMOTE_ADDR'] ?? null,
+        ':ip'         => obtenerIpCliente(),
     ]);
 }
 

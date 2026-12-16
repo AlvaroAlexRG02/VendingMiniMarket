@@ -63,7 +63,7 @@ try {
 
     $stmtAuditoria->execute([
         ":id_usuario" => $usuario["id_usuario"],
-        ":ip_origen" => $_SERVER["REMOTE_ADDR"] ?? null
+        ":ip_origen" => obtenerIpCliente()
     ]);
 
     /*

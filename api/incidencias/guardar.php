@@ -139,7 +139,7 @@ try {
             :id_usuario,
             NULL,
             'INCIDENCIA',
-            'CREACION',
+            'CREAR',
             NULL,
             :valor_nuevo,
             'EXITOSO',
@@ -168,7 +168,7 @@ try {
             ]),
 
         ":ip_origen" =>
-            $_SERVER["REMOTE_ADDR"] ?? null
+            obtenerIpCliente()
     ]);
 
     $pdo->commit();

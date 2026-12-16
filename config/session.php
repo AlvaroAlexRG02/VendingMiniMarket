@@ -1,6 +1,36 @@
 
 <?php
 
+/**
+ * IP real del visitante para la bitácora de auditoría.
+ *
+ * Detrás del proxy/balanceador de DigitalOcean, $_SERVER['REMOTE_ADDR']
+ * devuelve la IP interna del balanceador (o ::1), no la del visitante.
+ * Se usa, en orden de preferencia: CF-Connecting-IP (si hay Cloudflare
+ * delante), la primera IP de X-Forwarded-For (la más cercana al cliente
+ * original) y, si ninguna está presente, REMOTE_ADDR como respaldo.
+ */
+function obtenerIpCliente(): ?string
+{
+    $ipCloudflare = trim((string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
+
+    if ($ipCloudflare !== '') {
+        return $ipCloudflare;
+    }
+
+    $reenviadas = (string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '');
+
+    if ($reenviadas !== '') {
+        $primeraIp = trim(explode(',', $reenviadas)[0]);
+
+        if ($primeraIp !== '') {
+            return $primeraIp;
+        }
+    }
+
+    return $_SERVER['REMOTE_ADDR'] ?? null;
+}
+
 // Detectar si la aplicación utiliza HTTPS.
 // Funciona tanto en localhost como detrás del proxy de DigitalOcean.
 $esHttps = (

@@ -10,6 +10,61 @@ function booleanoPostgresAuth(mixed $valor): bool
     return in_array($valor, [true, 1, "1", "t", "true"], true);
 }
 
+/**
+ * Registra en bitacora_auditoria cada intento de inicio de sesión
+ * (exitoso o fallido). No debe impedir el inicio de sesión si el
+ * registro falla, por lo que cualquier error solo se escribe en el
+ * log de PHP.
+ */
+function registrarIntentoLogin(
+    PDO $pdo,
+    ?int $idUsuario,
+    string $correoIntentado,
+    bool $exitoso,
+    string $motivo = ""
+): void {
+    try {
+        $sql = "
+            INSERT INTO bitacora_auditoria (
+                id_usuario,
+                entidad,
+                accion,
+                valor_nuevo,
+                resultado,
+                ip_origen,
+                fecha
+            )
+            VALUES (
+                :id_usuario,
+                'USUARIO',
+                'INICIO_SESION',
+                CAST(:valor_nuevo AS JSONB),
+                :resultado,
+                :ip_origen,
+                NOW()
+            )
+        ";
+
+        $pdo->prepare($sql)->execute([
+            ":id_usuario" => $idUsuario,
+            ":valor_nuevo" => json_encode(
+                array_filter([
+                    "correo" => $correoIntentado,
+                    "motivo" => $motivo !== "" ? $motivo : null,
+                ]),
+                JSON_UNESCAPED_UNICODE
+            ),
+            ":resultado" => $exitoso ? "EXITOSO" : "FALLIDO",
+            ":ip_origen" => obtenerIpCliente(),
+        ]);
+    } catch (Throwable $e) {
+        error_log(
+            "No fue posible registrar el intento de inicio de sesión: " .
+            $e->getMessage()
+        );
+    }
+}
+
 if ($_SERVER["REQUEST_METHOD"] !== "POST") {
     http_response_code(405);
 
@@ -75,6 +130,8 @@ try {
      * el correo existe o no.
      */
     if (!$usuario) {
+        registrarIntentoLogin($pdo, null, $correo, false, "Correo no encontrado");
+
         http_response_code(401);
 
         echo json_encode([
@@ -89,6 +146,8 @@ try {
      * Verificar si la cuenta está activa.
      */
     if (!booleanoPostgresAuth($usuario["estado"]) || !booleanoPostgresAuth($usuario["rol_estado"])) {
+        registrarIntentoLogin($pdo, (int)$usuario["id_usuario"], $correo, false, "Cuenta o rol inactivo");
+
         http_response_code(401);
 
         echo json_encode([
@@ -129,6 +188,8 @@ try {
         $usuario["bloqueado_hasta"] !== null &&
         strtotime($usuario["bloqueado_hasta"]) > time()
     ) {
+        registrarIntentoLogin($pdo, (int)$usuario["id_usuario"], $correo, false, "Cuenta bloqueada temporalmente");
+
         http_response_code(401);
 
         echo json_encode([
@@ -195,6 +256,8 @@ try {
             ":id_usuario" => $usuario["id_usuario"]
         ]);
     }
+
+    registrarIntentoLogin($pdo, (int)$usuario["id_usuario"], $correo, false, "Contraseña incorrecta");
 
     http_response_code(401);
 
@@ -274,6 +337,8 @@ try {
     $stmtActualizar->execute([
         ":id_usuario" => $usuario["id_usuario"]
     ]);
+
+    registrarIntentoLogin($pdo, (int)$usuario["id_usuario"], $correo, true);
 
     echo json_encode([
         "exito" => true,

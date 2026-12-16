@@ -94,7 +94,7 @@ function auditarRecomendacion(
         ':accion' => $accion,
         ':anterior' => json_encode($anterior, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
         ':nuevo' => json_encode($nuevo, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
-        ':ip' => $_SERVER['REMOTE_ADDR'] ?? null,
+        ':ip' => obtenerIpCliente(),
     ]);
 }
 

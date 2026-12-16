@@ -98,7 +98,7 @@ try {
     ");
     $auditoria->bindValue(':id_usuario', $idUsuario, PDO::PARAM_INT);
     $auditoria->bindValue(':accion', $accion);
-    $auditoria->bindValue(':ip', $_SERVER['REMOTE_ADDR'] ?? null);
+    $auditoria->bindValue(':ip', obtenerIpCliente());
     $auditoria->execute();
     $pdo->commit();
 

@@ -424,7 +424,7 @@ try {
                 :id_usuario,
                 :id_tienda,
                 'USUARIO',
-                'CREACION',
+                'CREAR',
                 NULL,
                 :valor_nuevo,
                 'EXITOSO',
@@ -454,7 +454,7 @@ try {
                 $valorNuevo,
 
             ":ip_origen" =>
-                $_SERVER["REMOTE_ADDR"] ?? null
+                obtenerIpCliente()
         ]);
 
 
@@ -714,7 +714,7 @@ try {
             :id_usuario,
             :id_tienda,
             'USUARIO',
-            'EDICION',
+            'EDITAR',
             :valor_anterior,
             :valor_nuevo,
             'EXITOSO',
@@ -771,7 +771,7 @@ try {
             $valorNuevo,
 
         ":ip_origen" =>
-            $_SERVER["REMOTE_ADDR"] ?? null
+            obtenerIpCliente()
     ]);
 
 

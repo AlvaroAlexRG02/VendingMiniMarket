@@ -302,7 +302,7 @@ try {
                 $nuevo,
                 JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
             ),
-            ':ip' => $_SERVER['REMOTE_ADDR'] ?? null
+            ':ip' => obtenerIpCliente()
         ]);
 
         $pdo->commit();

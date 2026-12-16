@@ -167,7 +167,7 @@ try {
             ':usuario' => $idUsuario,
             ':anterior' => $anterior === null ? null : json_encode($anterior, JSON_UNESCAPED_UNICODE),
             ':nuevo' => json_encode($nuevo, JSON_UNESCAPED_UNICODE),
-            ':ip' => $_SERVER['REMOTE_ADDR'] ?? null,
+            ':ip' => obtenerIpCliente(),
         ]);
         $auditoria->closeCursor();
         $pdo->commit();

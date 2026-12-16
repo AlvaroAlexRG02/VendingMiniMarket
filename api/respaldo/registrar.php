@@ -92,7 +92,7 @@ try {
             ":valor_nuevo" => json_encode([
                 "mensaje" => $detalleError
             ]),
-            ":ip_origen" => $_SERVER["REMOTE_ADDR"] ?? null
+            ":ip_origen" => obtenerIpCliente()
         ]);
 
         $pdo->commit();
@@ -188,7 +188,7 @@ try {
             "archivo" => $nombreArchivo,
             "tamano" => $tamano
         ]),
-        ":ip_origen" => $_SERVER["REMOTE_ADDR"] ?? null
+        ":ip_origen" => obtenerIpCliente()
     ]);
 
     $pdo->commit();

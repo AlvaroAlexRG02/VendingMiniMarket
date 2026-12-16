@@ -196,7 +196,7 @@ try {
             ]),
 
         ":ip_origen" =>
-            $_SERVER["REMOTE_ADDR"] ?? null
+            obtenerIpCliente()
     ]);
 
     $pdo->commit();
