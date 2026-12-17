@@ -37,14 +37,13 @@ En **Settings → Environments** crear `respaldos` con despliegues restringidos 
 
 | Configuración | Dónde va | Contenido |
 | --- | --- | --- |
-| `VMM_PG_MAJOR` | Variable del entorno de GitHub | Versión mayor del servidor, por ejemplo 17 si la consulta devuelve 17.x. |
 | `DB_HOST`, `DB_USER`, `DB_PASSWORD` | Secretos de ese entorno | Conexión de sesión de Supabase, puerto 5432 y base postgres. Usar un usuario de respaldo con lectura de todos los datos necesarios, acceso a las secuencias y escritura en historial y bitácora. |
 | `VMM_SUPABASE_REF` | Secretos de GitHub y variables cifradas en DigitalOcean | Identificador de 20 caracteres del proyecto. |
 | `VMM_STORAGE_KEY` | Secretos de GitHub y variables cifradas en DigitalOcean | Clave privada de servidor de Supabase de tipo `sb_secret_`. Tiene privilegios amplios. Crear claves separadas por servicio para poder revocarlas individualmente. |
 | `VMM_ZIP_KEY` | Secretos de GitHub y variables cifradas en DigitalOcean | Contraseña aleatoria de al menos 24 caracteres para el ZIP AES-256. |
 | `VMM_PG_DUMP` | Opcional en DigitalOcean o Laragon | Ruta al ejecutable nativo de pg_dump si no está en el PATH. |
 
-La consulta y la descarga de la página funcionan sin instalar PostgreSQL en la computadora de Isaac. El botón **Generar respaldo** sí requiere `pg_dump` compatible, `proc_open` y PHP con cURL y ZIP AES en el servidor que atiende el botón. Comprobarlo antes de desplegar. La automatización instala su propio cliente en GitHub. Para DigitalOcean conservar las variables de conexión existentes y verificar que usen una conexión de sesión o directa.
+La automatización detecta la versión mayor de PostgreSQL mediante la conexión configurada y prepara el cliente compatible en GitHub; admite versiones 15 a 18. No requiere configurar `VMM_PG_MAJOR`. La consulta y la descarga de la página funcionan sin instalar PostgreSQL en la computadora de Isaac. El botón **Generar respaldo** sí requiere `pg_dump` compatible, `proc_open` y PHP con cURL y ZIP AES en el servidor que atiende el botón. Comprobarlo antes de desplegar. Para DigitalOcean conservar las variables de conexión existentes y verificar que usen una conexión de sesión o directa.
 
 ## Paso 4 · Validar en el proyecto
 
@@ -56,6 +55,6 @@ La consulta y la descarga de la página funcionan sin instalar PostgreSQL en la 
 psql -X -h 127.0.0.1 -d vmm_prueba_vacia -v ON_ERROR_STOP=1 --single-transaction -f vending.sql
 ```
 
-4. Tras validar la nueva solución, integrar en `main` y desplegar con los ajustes del equipo. El cron solicita un respaldo diario a las 01:25 de Costa Rica. La hora de inicio puede variar. Evitar que un proceso local anterior duplique el cron.
+4. Tras validar la nueva solución, integrar en `main` y desplegar con los ajustes del equipo. El cron solicita un respaldo diario a las 02:00 de Costa Rica. La hora de inicio puede variar. Evitar que un proceso local anterior duplique el cron.
 5. Revisar tres días seguidos con **AUTOMATICO / EXITOSO** en la página, además de descargar y restaurar una muestra real en un entorno aislado. Si falla la conexión o GitHub no inicia el trabajo, puede faltar una fila. Revisar también Actions.
 6. Si falla el almacenamiento, el sistema guarda el intento como fallido cuando la base admite escritura. Si se guardó el objeto y luego falló el registro, comprobar los archivos del bucket antes de reintentar.

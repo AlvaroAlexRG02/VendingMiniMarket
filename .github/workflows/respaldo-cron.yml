@@ -5,7 +5,7 @@ on:
     branches: ['fix/respaldos-sin-docker']
   workflow_dispatch: {}
   schedule:
-    - cron: '25 1 * * *'
+    - cron: '0 2 * * *'
       timezone: 'America/Costa_Rica'
 
 permissions:
@@ -52,14 +52,39 @@ jobs:
             config/database.php
             scripts
           sparse-checkout-cone-mode: false
-      - name: Preparar el cliente nativo de PostgreSQL
+      - name: Detectar PostgreSQL y preparar el cliente nativo
         env:
-          PG_MAJOR: ${{ vars.VMM_PG_MAJOR }}
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_NAME: postgres
+          DB_PORT: '5432'
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
           set -euo pipefail
-          [[ "$PG_MAJOR" =~ ^(15|16|17|18)$ ]] || { echo 'Revisá VMM_PG_MAJOR.' >&2; exit 1; }
+          test -n "$DB_HOST" && test -n "$DB_USER" && test -n "$DB_PASSWORD" || {
+            echo 'Falta configurar DB_HOST, DB_USER o DB_PASSWORD en el entorno respaldos.' >&2
+            exit 1
+          }
           sudo apt-get update -qq
           sudo apt-get install -y php8.3-cli php8.3-pgsql php8.3-zip php8.3-curl postgresql-common
+          PG_MAJOR=$(php -r '
+            $dsn = "pgsql:host=" . getenv("DB_HOST")
+                . ";port=" . getenv("DB_PORT")
+                . ";dbname=" . getenv("DB_NAME")
+                . ";sslmode=require";
+            $pdo = new PDO($dsn, getenv("DB_USER"), getenv("DB_PASSWORD"), [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            ]);
+            $version = (int)$pdo->query("SHOW server_version_num")->fetchColumn();
+            $major = intdiv($version, 10000);
+            if (!in_array($major, [15, 16, 17, 18], true)) {
+                fwrite(STDERR, "Versión mayor de PostgreSQL no soportada: {$major}.\n");
+                exit(1);
+            }
+            echo $major;
+          ')
+          echo "PostgreSQL detectado: $PG_MAJOR"
+          echo "PG_MAJOR=$PG_MAJOR" >> "$GITHUB_ENV"
           if ! apt-cache show "postgresql-client-$PG_MAJOR" >/dev/null 2>&1; then
             sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
             sudo apt-get update -qq
