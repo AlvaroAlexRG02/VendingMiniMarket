@@ -323,18 +323,6 @@ if (!esAdministradorOGerente()) {
                                 Todas las tiendas
                             </option>
 
-                            <option value="Ultrapark 1">
-                                Ultrapark 1
-                            </option>
-
-                            <option value="Ultrapark 2">
-                                Ultrapark 2
-                            </option>
-
-                            <option value="Ultralag">
-                                Ultralag
-                            </option>
-
                         </select>
 
                     </div>
@@ -620,18 +608,6 @@ if (!esAdministradorOGerente()) {
                                 Seleccione una tienda
                             </option>
 
-                            <option value="Ultrapark 1">
-                                Ultrapark 1
-                            </option>
-
-                            <option value="Ultrapark 2">
-                                Ultrapark 2
-                            </option>
-
-                            <option value="Ultralag">
-                                Ultralag
-                            </option>
-
                         </select>
 
                     </div>
@@ -797,7 +773,7 @@ if (!esAdministradorOGerente()) {
     </div>
 
     <script src="../js/paginador.js"></script>
-    <script src="../js/app.js"></script>
+    <script src="../js/app.js?v=20261217-1"></script>
 
 </body>
 </html>

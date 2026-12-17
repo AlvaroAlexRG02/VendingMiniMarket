@@ -281,9 +281,8 @@ function cargarUbicacionesFiltroInventarioHU20(
         );
 
         opcion.textContent =
-            `${ubicacion.tienda} — ` +
-            `${ubicacion.ubicacion} ` +
-            `(${ubicacion.tipo})`;
+            ubicacion.tienda === ubicacion.ubicacion
+                ? ubicacion.tienda : ubicacion.tienda + ' — ' + ubicacion.ubicacion;
 
         selector.appendChild(opcion);
     });
@@ -668,7 +667,8 @@ function crearFilaInventarioHU20(registro) {
     /* Ubicación */
     fila.appendChild(
         crearCeldaInventarioHU20(
-            `${registro.tienda} — ${registro.ubicacion}`
+            registro.tienda === registro.ubicacion
+                ? registro.tienda : registro.tienda + ' — ' + registro.ubicacion
         )
     );
 

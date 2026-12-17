@@ -35,14 +35,14 @@
     function pintarUbicaciones() {
         const sel = $('sm27Ubicacion'); const frag = document.createDocumentFragment();
         const vacia = document.createElement('option'); vacia.value = ''; vacia.textContent = 'Seleccione una ubicación'; frag.appendChild(vacia);
-        for (const u of state.ubicaciones) { const o = document.createElement('option'); o.value = String(u.id_ubicacion); o.textContent = u.tienda + ' — ' + u.nombre + ' (' + u.tipo + ')'; frag.appendChild(o); }
+        for (const u of state.ubicaciones) { const o = document.createElement('option'); o.value = String(u.id_ubicacion); o.textContent = u.nombre === u.tienda ? u.nombre : u.tienda + ' — ' + u.nombre; frag.appendChild(o); }
         sel.replaceChildren(frag);
         if (state.ubicaciones.length) sel.value = String(state.ubicaciones[0].id_ubicacion);
     }
     function vistaPrevia() {
         const id = Number(state.seleccion); const f = state.registros.find(r => r.id_producto === id);
         const out = $('sm27VistaPrevia');
-        if (!id) { out.textContent = 'El mínimo cero desactiva las alertas para ese producto y ubicación.'; return; }
+        if (!id) { out.textContent = 'Con mínimo cero siguen visibles los productos agotados o en negativo.'; return; }
         const stock = f ? f.cantidad : 0;
         out.textContent = `Stock actual en la ubicación: ${numero(stock)} unidad(es). ${f ? 'Mínimo actual: ' + numero(f.stock_minimo) + '.' : 'Este producto aún no tiene existencia registrada aquí.'}`;
     }
@@ -71,7 +71,18 @@
             const tr = document.createElement('tr');
             const celda = valor => { const td = document.createElement('td'); td.textContent = String(valor); tr.appendChild(td); return td; };
             celda(r.producto); celda(r.codigo_retail || '—'); celda(numero(r.cantidad)); celda(numero(r.stock_minimo));
-            const td = document.createElement('td'); const badge = document.createElement('span'); badge.className = 'sm27-badge' + (r.estado === 'AGOTADO' ? ' zero' : r.estado === 'STOCK_BAJO' ? ' low' : ''); badge.textContent = r.estado === 'AGOTADO' ? 'Agotado' : r.estado === 'STOCK_BAJO' ? 'Stock bajo' : 'Normal'; td.appendChild(badge); tr.appendChild(td);
+            const td = document.createElement('td');
+            const badge = document.createElement('span');
+            const [etiqueta, estilo] = {
+                STOCK_NEGATIVO: ['Stock negativo', ' zero'],
+                AGOTADO: ['Agotado', ' zero'],
+                STOCK_BAJO: ['Stock bajo', ' low'],
+                NORMAL: ['Normal', '']
+            }[r.estado] || ['Sin clasificar', ''];
+            badge.className = 'sm27-badge' + estilo;
+            badge.textContent = etiqueta;
+            td.appendChild(badge);
+            tr.appendChild(td);
             celda(numero(r.sugerencia));
             const acc = document.createElement('td');
             if (window.SM27_PUEDE_GUARDAR) { const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'boton-accion accion-editar'; btn.title = 'Editar mínimo'; btn.setAttribute('aria-label', 'Editar mínimo'); btn.innerHTML = '<i class="fa-solid fa-pen"></i>'; btn.addEventListener('click', () => editar(r)); acc.appendChild(btn); } else acc.textContent = '—';

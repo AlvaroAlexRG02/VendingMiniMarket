@@ -107,18 +107,18 @@
         const lista = $('listaAlertasDashboard');
         if (!lista) return;
 
-        const pendientes = alertas ? Number(alertas.pendientes) || 0 : 0;
+        const activas = alertas ? Number(alertas.activas ?? alertas.pendientes) || 0 : 0;
 
-        lista.innerHTML = pendientes
+        lista.innerHTML = activas
             ? `<div class="alerta-dashboard">
-                    <strong>${entero(pendientes)} alerta(s) pendiente(s)</strong>
+                    <strong>${entero(activas)} alerta(s) activa(s)</strong>
                     <span>Revísalas para evitar quedarte sin producto.</span>
                     <a class="boton boton-azul" href="../alertas/alertas.html">Revisar alertas</a>
                </div>`
             : `<div class="estado-vacio-tabla">
                     <i class="fa-regular fa-circle-check"></i>
                     <strong>Todo en orden</strong>
-                    <span>No hay alertas pendientes.</span>
+                    <span>No hay alertas activas.</span>
                </div>`;
     }
 

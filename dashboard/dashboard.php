@@ -439,7 +439,7 @@ header("Expires: 0");
     <script src="../js/paginador.js"></script>
     <script src="../js/app.js"></script>
     <script src="../js/vending-comun.js"></script>
-    <script src="../js/dashboard.js?v=20261206-1"></script>
+    <script src="../js/dashboard.js?v=20261217-1"></script>
 
 </body>
 </html>

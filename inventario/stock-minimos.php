@@ -277,7 +277,7 @@ $puedeConfigurar = in_array((int)($usuario['id_rol'] ?? 0), [1, 2, 3], true);
                 </div>
                 <div class="sm27-field"><label for="sm27Minimo">Stock mínimo (unidades)</label><input type="number" min="0" max="1000000" step="1" id="sm27Minimo" placeholder="Ejemplo: 10" <?= $puedeConfigurar ? '' : 'disabled' ?>></div>
             </div>
-            <p class="sm27-help" id="sm27VistaPrevia">El mínimo cero desactiva las alertas para este producto y ubicación.</p>
+            <p class="sm27-help" id="sm27VistaPrevia">Con mínimo cero siguen visibles los productos agotados o en negativo.</p>
             <div class="sm27-actions"><button id="sm27Guardar" class="sm27-btn primary" type="button" <?= $puedeConfigurar ? '' : 'disabled' ?>><i class="fa-solid fa-floppy-disk"></i> Guardar mínimo</button></div>
         </section>
         <section class="sm27-card">
@@ -318,7 +318,7 @@ $puedeConfigurar = in_array((int)($usuario['id_rol'] ?? 0), [1, 2, 3], true);
     <script>
         window.SM27_PUEDE_GUARDAR = <?= $puedeConfigurar ? 'true' : 'false' ?>;
     </script>
-    <script src="../js/stock-minimos.js"></script>
+    <script src="../js/stock-minimos.js?v=20261217-1"></script>
 </body>
 
 </html>

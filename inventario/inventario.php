@@ -352,18 +352,6 @@ header("Expires: 0");
                                 Todas las tiendas
                             </option>
 
-                            <option value="Ultrapark 1">
-                                Ultrapark 1
-                            </option>
-
-                            <option value="Ultrapark 2">
-                                Ultrapark 2
-                            </option>
-
-                            <option value="Ultralag">
-                                Ultralag
-                            </option>
-
                         </select>
 
                     </div>
@@ -616,7 +604,7 @@ header("Expires: 0");
     <!-- JavaScript general -->
     <script src="../js/paginador.js"></script>
     <script src="../js/app.js"></script>
-    <script src="../js/inventario.js"></script>
+    <script src="../js/inventario.js?v=20261217-1"></script>
 
 </body>
 

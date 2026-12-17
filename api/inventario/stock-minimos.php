@@ -59,9 +59,10 @@ function sm27Registros(PDO $pdo, int $ubicacion): array
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) {
         $actual = (int)$f['cantidad'];
         $min = (int)$f['stock_minimo'];
-        // 0 = sin umbral configurado: no genera alerta.
-        $estado = $min > 0 && $actual <= $min ? ($actual <= 0 ? 'AGOTADO' : 'STOCK_BAJO') : 'NORMAL';
-        $sugerencia = $min > 0 ? max(0, $min - $actual) : 0;
+        // El umbral solo determina stock bajo. Un saldo no positivo siempre es visible.
+        $estado = $actual < 0 ? 'STOCK_NEGATIVO' : ($actual === 0 ? 'AGOTADO' :
+            ($actual <= $min ? 'STOCK_BAJO' : 'NORMAL'));
+        $sugerencia = max(0, $min - $actual);
         if ($estado !== 'NORMAL') $alertas++;
         $sugeridas += $sugerencia;
         $filas[] = [

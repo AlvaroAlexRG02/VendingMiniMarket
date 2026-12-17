@@ -131,7 +131,7 @@
         const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = 'Seleccione una ubicación'; sel.appendChild(placeholder);
         for (const u of estado.ubicaciones) {
             const op = document.createElement('option');
-            op.value = String(u.id_ubicacion); op.textContent = `${u.tienda} — ${u.nombre} (${u.tipo})`; sel.appendChild(op);
+            op.value = String(u.id_ubicacion); op.textContent = u.nombre === u.tienda ? u.nombre : u.tienda + ' — ' + u.nombre; sel.appendChild(op);
         }
         if (Array.from(sel.options).some(o => o.value === anterior)) sel.value = anterior;
         elegido(); renderTabla();

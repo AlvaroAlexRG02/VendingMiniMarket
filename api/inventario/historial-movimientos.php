@@ -169,12 +169,11 @@ function hmCampos(): string
 function hmOpciones(PDO $pdo): void
 {
     $visible = hmTiendasVisibles($pdo);
-    $w = $visible === null ? '' : (!$visible ? 'WHERE FALSE' : 'WHERE t.id_tienda IN (' . implode(',', array_map('intval', $visible)) . ')');
-    $tiendas = $pdo->query("SELECT t.id_tienda,t.nombre FROM public.tienda t $w ORDER BY t.nombre")->fetchAll(PDO::FETCH_ASSOC);
-    $w2 = $visible === null ? '' : (!$visible ? 'WHERE FALSE' : 'WHERE u.id_tienda IN (' . implode(',', array_map('intval', $visible)) . ')');
+    $w = $visible === null ? 'TRUE' : (!$visible ? 'FALSE' : 't.id_tienda IN (' . implode(',', array_map('intval', $visible)) . ')');
+    $tiendas = $pdo->query("SELECT t.id_tienda,t.nombre FROM public.tienda t WHERE t.estado AND $w ORDER BY t.nombre")->fetchAll(PDO::FETCH_ASSOC);
     $ubicaciones = $pdo->query("SELECT u.id_ubicacion,u.id_tienda,u.nombre,t.nombre AS tienda
         FROM public.ubicacion_inventario u
-        JOIN public.tienda t ON t.id_tienda=u.id_tienda $w2
+        JOIN public.tienda t ON t.id_tienda=u.id_tienda WHERE t.estado AND u.estado AND $w
         ORDER BY t.nombre,u.nombre")->fetchAll(PDO::FETCH_ASSOC);
     // Solo los responsables de movimientos que el usuario puede consultar.
     // Se ignoran los filtros elegidos para cargar las opciones de responsables.

@@ -83,7 +83,15 @@ try {
             u.intentos_fallidos,
             u.bloqueado_hasta,
             r.id_rol,
-            r.nombre AS rol
+            r.nombre AS rol,
+            COALESCE((
+                SELECT jsonb_agg(jsonb_build_object('id', t.id_tienda, 'nombre', t.nombre) ORDER BY t.nombre)
+                FROM tienda t
+                WHERE t.estado AND EXISTS (
+                    SELECT 1 FROM usuario_tienda ut
+                    WHERE ut.id_usuario = u.id_usuario AND ut.id_tienda = t.id_tienda AND ut.estado
+                )
+            ), '[]'::jsonb) AS tiendas
         FROM usuario u
         INNER JOIN rol r
             ON r.id_rol = u.id_rol
@@ -92,7 +100,10 @@ try {
 
     $consulta = $pdo->query($sql);
 
-    $usuarios = $consulta->fetchAll();
+    $usuarios = $consulta->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($usuarios as $indice => $usuario) {
+        $usuarios[$indice]['tiendas'] = json_decode($usuario['tiendas'], true);
+    }
 
 
     echo json_encode([

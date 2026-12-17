@@ -454,7 +454,7 @@ $nombre = trim(($_SESSION['usuario']['nombre'] ?? '') . ' ' . ($_SESSION['usuari
   </div>
   <script src="../js/paginador.js"></script>
   <script src="../js/app.js"></script>
-  <script src="../js/conteos-ajustes.js"></script>
+  <script src="../js/conteos-ajustes.js?v=20261217-1"></script>
 </body>
 
 </html>

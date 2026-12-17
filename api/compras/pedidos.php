@@ -201,6 +201,7 @@ function ubicacionesTiendaVisibles(): array
     $sql = "
         SELECT u.id_ubicacion, u.id_tienda, u.nombre
         FROM ubicacion_inventario u
+        JOIN tienda t ON t.id_tienda = u.id_tienda AND t.estado
         WHERE u.tipo = 'TIENDA' AND u.estado = TRUE
     ";
 

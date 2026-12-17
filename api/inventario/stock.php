@@ -166,7 +166,7 @@ if (!in_array($estado, $estadosPermitidos, true)) {
 ========================================================== */
 
 $condiciones = [
-    'ui.estado = TRUE',
+    'ui.estado = TRUE AND t.estado = TRUE',
     'p.estado = TRUE',
 ];
 $params = [];
@@ -392,7 +392,7 @@ try {
     ========================================================== */
 
     $condicionesResumen = [
-        'ui.estado = TRUE',
+        'ui.estado = TRUE AND t.estado = TRUE',
         'p.estado = TRUE',
     ];
     $paramsResumen = [];
@@ -412,6 +412,7 @@ try {
         FROM existencia e
         JOIN ubicacion_inventario ui
           ON ui.id_ubicacion = e.id_ubicacion
+        JOIN tienda t ON t.id_tienda = ui.id_tienda
         JOIN producto p
           ON p.id_producto = e.id_producto
         $whereResumen
@@ -485,7 +486,7 @@ try {
     ========================================================== */
 
     $condicionesFiltros = [
-        'ui.estado = TRUE',
+        'ui.estado = TRUE AND t.estado = TRUE',
         'p.estado = TRUE',
     ];
     $paramsFiltros = [];
@@ -560,6 +561,7 @@ try {
         FROM existencia e
         JOIN ubicacion_inventario ui
           ON ui.id_ubicacion = e.id_ubicacion
+        JOIN tienda t ON t.id_tienda = ui.id_tienda
         JOIN producto p
           ON p.id_producto = e.id_producto
         JOIN categoria c

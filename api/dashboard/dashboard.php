@@ -76,7 +76,7 @@ function accionResumen(PDO $pdo): void
             'por_tienda' => [],
             'tendencia' => [],
             'inventario' => ['criticos' => 0, 'agotados' => 0, 'bajo_minimo' => 0, 'negativos' => 0],
-            'alertas' => ['pendientes' => 0],
+            'alertas' => ['pendientes' => 0, 'activas' => 0],
             'movimientos' => ['total' => 0, 'ultimos' => []],
             'urgente' => [],
         ]);
@@ -128,6 +128,19 @@ function accionResumen(PDO $pdo): void
                    SUM(subtotal) AS subtotal, SUM(total) AS total, SUM(costo_total) AS costo,
                    COUNT(*) FILTER (WHERE sin_costo) AS sin_costo
             FROM lineas GROUP BY fecha, id_tienda
+        ),
+        condiciones_alerta AS (
+            -- Reflejar el saldo actual sin depender de que la campana ya haya sincronizado.
+            SELECT CASE WHEN a.tipo_alerta IS DISTINCT FROM
+                (CASE WHEN e.cantidad < 0 THEN 'negativo' WHEN e.cantidad = 0 THEN 'cero' ELSE 'bajo' END)
+                THEN 'PENDIENTE' ELSE a.estado END AS estado
+            FROM existencia e
+            JOIN ubicacion_inventario u ON u.id_ubicacion=e.id_ubicacion AND u.estado
+            JOIN tienda t ON t.id_tienda=u.id_tienda AND t.estado
+            JOIN producto p ON p.id_producto=e.id_producto AND p.estado
+            LEFT JOIN alerta_inventario a ON a.id_ubicacion=e.id_ubicacion AND a.id_producto=e.id_producto
+                AND a.estado <> 'RESUELTA'
+            WHERE u.id_tienda IN ($lista) AND (e.cantidad<=0 OR e.cantidad<=COALESCE(e.stock_minimo,0))
         )
         SELECT
             (SELECT COALESCE(json_agg(row_to_json(agregada)), '[]'::json) FROM agregada) AS ventas_json,
@@ -156,9 +169,8 @@ function accionResumen(PDO $pdo): void
                 ) neg
             ) AS negativos_json,
             $sqlRespaldo AS respaldo_json,
-            (SELECT COUNT(*) FROM alerta_inventario a
-               JOIN ubicacion_inventario u ON u.id_ubicacion = a.id_ubicacion
-              WHERE a.estado = 'PENDIENTE' AND u.id_tienda IN ($lista)) AS alertas,
+            (SELECT COUNT(*) FROM condiciones_alerta WHERE estado IN ('PENDIENTE', 'ATENDIDA')) AS activas,
+            (SELECT COUNT(*) FROM condiciones_alerta WHERE estado = 'PENDIENTE') AS alertas,
             (SELECT COUNT(*) FROM movimiento_inventario m WHERE $filtroMovA) AS movimientos,
             (
                 SELECT COALESCE(json_agg(fila), '[]'::json) FROM (
@@ -221,7 +233,7 @@ function accionResumen(PDO $pdo): void
         ];
     }
 
-    $conteos = numerico([$fila], ['agotados', 'bajo_minimo', 'negativos', 'alertas', 'movimientos'])[0];
+    $conteos = numerico([$fila], ['agotados', 'bajo_minimo', 'negativos', 'alertas', 'activas', 'movimientos'])[0];
 
     $inv = [
         'agotados'    => $conteos['agotados'],
@@ -265,7 +277,7 @@ function accionResumen(PDO $pdo): void
         'por_tienda'  => $porTienda,
         'tendencia'   => $tendencia,
         'inventario'  => $inv,
-        'alertas'     => ['pendientes' => $alertasPendientes],
+        'alertas'     => ['pendientes' => $alertasPendientes, 'activas' => (int)$conteos['activas']],
         'movimientos' => ['total' => $totalMov, 'ultimos' => $ultimos],
     ]);
 }

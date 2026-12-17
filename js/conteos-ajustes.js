@@ -34,7 +34,7 @@
         if (items.some(x => String(x.id) === anterior)) el.value = anterior;
     }
     function llenarUbicaciones() {
-        const lugares = estado.ubicaciones.map(u => ({ id: u.id_ubicacion, nombre: `${u.tienda} — ${u.nombre} (${u.tipo})` }));
+        const lugares = estado.ubicaciones.map(u => ({ id: u.id_ubicacion, nombre: u.nombre === u.tienda ? u.nombre : u.tienda + ' — ' + u.nombre }));
         llenarSelect($('ca24Ubicacion'), lugares, 'Seleccione ubicación');
         llenarSelect($('ca24AjusteUbicacion'), lugares, 'Seleccione ubicación');
     }

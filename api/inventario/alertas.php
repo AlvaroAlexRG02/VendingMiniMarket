@@ -46,6 +46,7 @@ function listarTiendasAlertas(PDO $pdo, ?array $tiendas): array
         return $pdo->query("
             SELECT id_tienda, nombre
             FROM public.tienda
+            WHERE estado = TRUE
             ORDER BY nombre
         ")->fetchAll();
     }
@@ -63,7 +64,7 @@ function listarTiendasAlertas(PDO $pdo, ?array $tiendas): array
     $consulta = $pdo->prepare("
         SELECT id_tienda, nombre
         FROM public.tienda
-        WHERE id_tienda IN (" . implode(', ', $marcas) . ")
+        WHERE estado = TRUE AND id_tienda IN (" . implode(', ', $marcas) . ")
         ORDER BY nombre
     ");
     $consulta->execute($parametros);
@@ -107,40 +108,8 @@ function eventoAlerta(PDO $pdo, int $idAlerta, ?int $idUsuario, string $accion, 
     ]);
 }
 
-/*
- * sincronizarAlertas() hace un upsert + resolución sobre toda la existencia
- * (cientos/miles de filas) dentro de una transacción con advisory lock: es
- * la parte más cara de esta API (~700ms medidos). El dashboard la dispara en
- * cada carga, pero el stock no cambia tan seguido, así que basta con
- * repetirla cada cierta cantidad de segundos en vez de en cada petición.
- */
-function alertasSincronizadasRecientemente(?array $tiendas): bool
-{
-    $archivo = archivoCacheSincronizacionAlertas($tiendas);
-    $vigencia = 20; // segundos.
-
-    return $archivo !== null && is_file($archivo) && (time() - filemtime($archivo)) < $vigencia;
-}
-
-function marcarAlertasSincronizadas(?array $tiendas): void
-{
-    $archivo = archivoCacheSincronizacionAlertas($tiendas);
-    if ($archivo !== null) {
-        @touch($archivo);
-    }
-}
-
-function archivoCacheSincronizacionAlertas(?array $tiendas): ?string
-{
-    $directorio = sys_get_temp_dir();
-    if (!is_dir($directorio) || !is_writable($directorio)) {
-        return null;
-    }
-
-    $clave = $tiendas === null ? 'todas' : implode('-', $tiendas);
-    return rtrim($directorio, '/') . '/vmm_alertas_sync_' . md5($clave) . '.cache';
-}
-
+// La campana debe reconocer un ajuste recién aprobado incluso con varias instancias PHP.
+// Filtrar antes del INSERT evita escribir o bloquear de nuevo cada alerta sin cambios.
 function sincronizarAlertas(PDO $pdo, ?array $tiendas): void
 {
     $parametros = [];
@@ -167,7 +136,7 @@ function sincronizarAlertas(PDO $pdo, ?array $tiendas): void
                 JOIN public.ubicacion_inventario u ON u.id_ubicacion = e.id_ubicacion
                 JOIN public.tienda t ON t.id_tienda = u.id_tienda
                 WHERE p.estado = TRUE
-                  AND t.estado = TRUE
+                  AND u.estado = TRUE AND t.estado = TRUE
                   AND (e.cantidad < 0 OR e.cantidad = 0
                        OR (e.cantidad > 0 AND e.cantidad <= COALESCE(e.stock_minimo, 0)))
                   $condicionTiendas
@@ -177,7 +146,7 @@ function sincronizarAlertas(PDO $pdo, ?array $tiendas): void
                     a.id_alerta,
                     a.id_ubicacion,
                     a.id_producto,
-                    a.tipo_alerta
+                    a.tipo_alerta, a.stock_generacion, a.stock_minimo_generacion
                 FROM public.alerta_inventario a
                 JOIN actuales c
                   ON c.id_ubicacion = a.id_ubicacion
@@ -188,9 +157,13 @@ function sincronizarAlertas(PDO $pdo, ?array $tiendas): void
                 INSERT INTO public.alerta_inventario AS existente
                     (id_ubicacion, id_producto, tipo_alerta, estado,
                      stock_generacion, stock_minimo_generacion)
-                SELECT id_ubicacion, id_producto, tipo_alerta, 'PENDIENTE',
-                       stock_actual, stock_minimo
-                FROM actuales
+                SELECT c.id_ubicacion, c.id_producto, c.tipo_alerta, 'PENDIENTE',
+                       c.stock_actual, c.stock_minimo
+                FROM actuales c
+                LEFT JOIN previas p USING (id_ubicacion, id_producto)
+                WHERE p.id_alerta IS NULL
+                   OR (p.tipo_alerta, p.stock_generacion, p.stock_minimo_generacion)
+                      IS DISTINCT FROM (c.tipo_alerta, c.stock_actual, c.stock_minimo)
                 ON CONFLICT (id_ubicacion, id_producto) WHERE estado <> 'RESUELTA'
                 DO UPDATE SET
                     tipo_alerta = EXCLUDED.tipo_alerta,
@@ -253,7 +226,7 @@ function sincronizarAlertas(PDO $pdo, ?array $tiendas): void
                       JOIN public.producto p ON p.id_producto = e.id_producto
                       WHERE e.id_ubicacion = a.id_ubicacion
                         AND e.id_producto = a.id_producto
-                        AND p.estado = TRUE
+                        AND p.estado = TRUE AND u.estado = TRUE AND t.estado = TRUE
                         AND (e.cantidad < 0 OR e.cantidad = 0
                              OR (e.cantidad > 0 AND e.cantidad <= COALESCE(e.stock_minimo, 0)))
                   )
@@ -261,7 +234,7 @@ function sincronizarAlertas(PDO $pdo, ?array $tiendas): void
                 RETURNING a.id_alerta
             )
             INSERT INTO public.alerta_inventario_gestion (id_alerta, accion, observaciones)
-            SELECT id_alerta, 'RESUELTA', 'El stock volvió al rango permitido.'
+            SELECT id_alerta, 'RESUELTA', 'El saldo ya no requiere alerta o la ubicación o el producto está inactivo.'
             FROM resueltas
         ");
         $resolver->execute($parametros);
@@ -284,7 +257,7 @@ function obtenerAlertas(PDO $pdo, ?array $tiendas, array $filtros): array
         : preg_replace('/^\s*AND\s+/', '', $condicionTiendas);
 
     if ($filtros['estado'] === 'ACTIVAS') {
-        $condiciones[] = "a.estado IN ('PENDIENTE', 'ATENDIDA')";
+        $condiciones[] = "a.estado IN ('PENDIENTE', 'ATENDIDA') AND u.estado AND t.estado AND p.estado";
     } elseif ($filtros['estado'] !== 'TODAS') {
         $condiciones[] = 'a.estado = :estado';
         $parametros[':estado'] = $filtros['estado'];
@@ -538,13 +511,8 @@ try {
         respuestaAlertasInventario(false, null, 'El filtro de producto no puede superar 100 caracteres.', 400);
     }
 
-    if ($estado === 'ACTIVAS'
-        && $filtros['tipo'] === ''
-        && $filtros['producto'] === ''
-        && $filtros['tienda'] === 0
-        && !alertasSincronizadasRecientemente($tiendas)) {
+    if ($estado === 'ACTIVAS') {
         sincronizarAlertas($pdo, $tiendas);
-        marcarAlertasSincronizadas($tiendas);
     }
     respuestaAlertasInventario(true, obtenerAlertas($pdo, $tiendas, $filtros));
 } catch (Throwable $e) {

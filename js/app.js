@@ -4650,23 +4650,15 @@ async function cargarTiendasUsuarioVending() {
             return;
         }
 
-        select.innerHTML = `
-            <option value="">
-                Seleccione una tienda
-            </option>
-        `;
-
-        (resultado.tiendas || []).forEach(tienda => {
-
-            const opcion =
-                document.createElement("option");
-
-            opcion.value = tienda.id_tienda;
-
-            opcion.textContent = tienda.nombre;
-
-            select.appendChild(opcion);
-        });
+        const filtro = document.getElementById('filtroTiendaUsuario');
+        const asignada = select.value;
+        select.replaceChildren(new Option('Seleccione una tienda', ''));
+        filtro?.replaceChildren(new Option('Todas las tiendas', ''));
+        for (const tienda of resultado.tiendas || []) {
+            select.add(new Option(tienda.nombre, tienda.id_tienda));
+            filtro?.add(new Option(tienda.nombre, tienda.id_tienda));
+        }
+        select.value = asignada;
 
     } catch (error) {
 
@@ -5167,6 +5159,7 @@ async function renderUsuariosVending() {
             document.getElementById("filtroEstadoUsuario")?.value || "";
 
 
+        const tienda = document.getElementById('filtroTiendaUsuario')?.value || '';
         const lista = usuarios.filter(usuario => {
 
             const nombreCompleto =
@@ -5193,6 +5186,7 @@ async function renderUsuariosVending() {
 
             return (
                 coincideBusqueda &&
+                (!tienda || (usuario.tiendas || []).some(t => String(t.id) === tienda)) &&
                 coincideRol &&
                 coincideEstado
             );
@@ -5325,7 +5319,7 @@ async function renderUsuariosVending() {
                     </td>
 
                     <td>
-                        —
+                        ${escaparHTMLVending((usuario.tiendas || []).map(t => t.nombre).join(', ') || '—')}
                     </td>
 
                     <td>

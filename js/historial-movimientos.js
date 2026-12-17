@@ -172,7 +172,7 @@
     const valor = select.value;
     select.replaceChildren(opcion('', 'Todas las ubicaciones'));
     ubicaciones.filter(x => !idTienda || String(x.id_tienda) === idTienda)
-      .forEach(x => select.append(opcion(x.id_ubicacion, `${x.tienda} / ${x.nombre}`)));
+      .forEach(x => select.append(opcion(x.id_ubicacion, x.tienda === x.nombre ? x.nombre : `${x.tienda} / ${x.nombre}`)));
     if ([...select.options].some(x => x.value === valor)) select.value = valor;
   }
   async function cargarOpciones() {
