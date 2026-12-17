@@ -132,6 +132,7 @@ function inicializarImportacionVentasNayax() {
       </div>
       <div class="importacion-controles"><label for="importacionFiltro">Mostrar</label>
         <select id="importacionFiltro"><option value="TODOS">Todos los registros</option>
+          <option value="NEGATIVO">Con saldo negativo previsto</option>
           <option value="IDENTIFICADO">Productos identificados</option>
           <option value="NO_ENCONTRADO">Productos pendientes de asociar</option>
           <option value="NUEVO_LISTO">Productos nuevos preparados</option>
@@ -144,7 +145,7 @@ function inicializarImportacionVentasNayax() {
       </div>
       <div class="importacion-tabla-contenedor"><table class="importacion-tabla"><thead><tr>
         <th>Fila</th><th>Código retail</th><th>Producto del reporte</th><th>Producto registrado</th>
-        <th>Tienda</th><th>Unidades</th><th>Ingresos</th><th>Estado</th><th>Producto / categoría / impuesto</th>
+        <th>Tienda</th><th>Unidades</th><th>Ingresos</th><th>Estado</th><th>Saldo actual → previsto</th><th>Producto / categoría / impuesto</th>
       </tr></thead><tbody id="importacionCuerpo"></tbody></table></div>
       <footer class="importacion-pie"><small id="importacionPie">Revisa la información del reporte antes de continuar.</small>
         <div class="importacion-botones"><button type="button" class="boton boton-borde" id="importacionCerrarAbajo">Cerrar</button>
@@ -198,7 +199,7 @@ function inicializarImportacionVentasNayax() {
   const moneda = n => new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', maximumFractionDigits: 2 }).format(Number(n || 0));
   const celda = (tr, valor) => { const td = document.createElement('td'); td.textContent = String(valor ?? '—'); tr.appendChild(td); return td; };
   const pendientes = () => filas.filter(f => !['IDENTIFICADO', 'NUEVO_LISTO', 'RECHAZADO'].includes(f.estado)).length;
-  const permiteConfirmar = () => !!datos && datos.formato === 'RESUMEN_TIENDA' &&
+  const permiteConfirmar = () => !!datos?.inventario && !datos.inventario.confirmado && datos.formato === 'RESUMEN_TIENDA' &&
     pendientes() === 0 && filas.length > 0 && !filas.some(f => f.estado === 'RECHAZADO') && periodoValido();
   function mostrarAvisoNuevos() {
     const sinAsociar = filas.filter(f => f.estado === 'NO_ENCONTRADO').length;
@@ -207,6 +208,28 @@ function inicializarImportacionVentasNayax() {
     $('importacionNuevosAviso').hidden = sinAsociar + preparando + listos === 0;
     $('importacionNuevosTexto').textContent = `${listos} productos nuevos preparados · ${sinAsociar + preparando} pendientes. El nombre y código retail se tomarán del Excel.`;
     $('importacionPrepararNuevos').disabled = sinAsociar === 0;
+  }
+  // Dos códigos asociados al mismo artículo comparten un solo saldo final.
+  function calcularSaldos() {
+    const proyeccion = new Map();
+    for (const f of filas) {
+      f.saldo = null;
+      if (!datos?.inventario || datos.inventario.confirmado || !f.id_tienda) continue;
+      const nuevo = ['NUEVO_PENDIENTE', 'NUEVO_LISTO'].includes(f.estado);
+      if (!nuevo && (f.estado !== 'IDENTIFICADO' || !f.id_producto)) continue;
+      const clave = nuevo ? 'nuevo-' + f.codigo : String(f.id_producto);
+      const inicial = nuevo ? 0 : Number(datos.inventario.saldos[clave] ?? 0);
+      const saldo = proyeccion.get(clave) || { inicial, final: inicial };
+      saldo.final -= Number(f.cantidad);
+      proyeccion.set(clave, saldo);
+      f.saldo = saldo;
+    }
+    return [...proyeccion.values()].filter(s => s.final < 0).length;
+  }
+  function escribirSaldo(celdaSaldo, f) {
+    const s = f.saldo;
+    celdaSaldo.textContent = s ? s.inicial + ' → ' + s.final + (s.final < 0 ? ' (negativo)' : '') : '—';
+    celdaSaldo.style.color = s && s.final < 0 ? '#b42318' : '';
   }
   function refrescarResumen() {
     if (!datos) return;
@@ -218,6 +241,11 @@ function inicializarImportacionVentasNayax() {
       ['Identificados', identificados], ['Nuevos preparados', listos], ['Pendientes', pendientes()],
       ['Total reportado', moneda(datos.filas.reduce((s, f) => s + Number(f.ingresos || 0), 0))]
     ];
+    const negativos = calcularSaldos();
+    if (datos.inventario && !datos.inventario.confirmado) info.push(['Saldos negativos previstos', negativos]);
+    for (const tr of $('importacionCuerpo').rows) {
+      if (tr.filaNayax) escribirSaldo(tr.cells[8], tr.filaNayax);
+    }
     const div = $('importacionResumen'); div.replaceChildren();
     info.forEach(([nombre, valor]) => {
       const bloque = document.createElement('div'); const etiqueta = document.createElement('small');
@@ -227,9 +255,13 @@ function inicializarImportacionVentasNayax() {
     mostrarAvisoNuevos();
     guardarBorrador();
     $('importacionConfirmar').disabled = !permiteConfirmar();
-    $('importacionPie').textContent = !permiteConfirmar()
+    $('importacionPie').textContent = datos.inventario?.confirmado
+      ? 'Este archivo ya se confirmó. El inventario no se volverá a descontar.'
+      : datos.formato === 'RESUMEN_TIENDA' && !datos.inventario
+      ? 'Se requiere una sola tienda activa por archivo. Revisá el código de tienda.'
+      : !permiteConfirmar()
       ? (datos.formato !== 'RESUMEN_TIENDA' ? 'Este reporte no permite descontar inventario por tienda.' : 'Revisa las fechas y completa categoría e impuesto de los productos nuevos antes de confirmar.')
-      : 'Confirmar registrará las ventas y descontará el inventario de la tienda.';
+      : 'El saldo es una estimación. Al confirmar se verificará la existencia vigente de la tienda.';
   }
   function nuevoEstado(f) {
     const n = nuevos[f.codigo];
@@ -296,8 +328,10 @@ function inicializarImportacionVentasNayax() {
     panel.append(cat,iva,cambiar); lugar.replaceChildren(panel);
   }
   function verFilas() {
+    calcularSaldos();
     const filtro = $('importacionFiltro').value;
     const visibles = filas.filter(f => filtro === 'TODOS' ||
+      (filtro === 'NEGATIVO' && f.saldo?.final < 0) ||
       (filtro === 'NO_ENCONTRADO' && ['NO_ENCONTRADO', 'NUEVO_PENDIENTE'].includes(f.estado)) || f.estado === filtro);
     const paginas = Math.max(1, Math.ceil(visibles.length / porPagina));
     pagina = Math.min(pagina, paginas - 1);
@@ -314,6 +348,8 @@ function inicializarImportacionVentasNayax() {
       const estado = {IDENTIFICADO:'Identificado', NUEVO_LISTO:'Nuevo preparado', NUEVO_PENDIENTE:'Completar datos',
         NO_ENCONTRADO:'Nuevo / sin asociar', SIN_TIENDA:'Tienda no identificada', CODIGO_AMBIGUO:'Varias coincidencias', RECHAZADO:'Con errores'};
       celda(tr, f.motivo || estado[f.estado] || 'Pendiente');
+      tr.filaNayax = f;
+      escribirSaldo(celda(tr, ''), f);
       const lugar = celda(tr, '');
       if (['NUEVO_LISTO','NUEVO_PENDIENTE'].includes(f.estado)) {
         editorNuevo(f, lugar);
@@ -394,7 +430,7 @@ function inicializarImportacionVentasNayax() {
     guardarBorrador();
     const seguro = await confirmarVending({
       titulo: 'Confirmar ventas de Nayax',
-      mensaje: `¿Confirmas ${d.unidades} unidades vendidas de ${d.filas.length} productos hasta el ${$('importacionFechaCorte').value}?\n\nSe registrarán las ventas y se descontará el inventario de la tienda. Si el saldo no alcanza, se generarán negativos y alertas.\n\nNo se descontará dos veces el mismo archivo o período.`,
+      mensaje: `¿Confirmas ${d.unidades} unidades vendidas de ${d.filas.length} productos hasta el ${$('importacionFechaCorte').value}?\n\nSe registrarán las ventas y se descontará el inventario de la tienda. Según la vista previa, ${calcularSaldos()} producto(s) quedarían con saldo negativo. Se generarán alertas si corresponde.\n\nNo se descontará dos veces el mismo archivo o período.`,
       textoConfirmar: 'Confirmar importación', textoCancelar: 'Seguir revisando'
     });
     if (!seguro) return;

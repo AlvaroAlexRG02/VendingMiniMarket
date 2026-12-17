@@ -58,6 +58,34 @@ function nayaxInterpretarValidado(PDO $pdo,string $ruta,string $nombre): array {
     $datos['nombre_archivo']=basename($nombre);
     return $datos;
 }
+/** Saldos netos de la única tienda del reporte para la vista del administrador.
+ * No se reservan unidades. La confirmación vuelve a leer y bloquear los saldos.
+ */
+function nayaxVistaInventario(PDO $pdo, array $datos): ?array
+{
+    if ($datos['formato'] !== 'RESUMEN_TIENDA' || !$datos['filas']) return null;
+    $ids = array_unique(array_column($datos['filas'], 'id_tienda'));
+    $tienda = (int)reset($ids);
+    if (count($ids) !== 1 || $tienda <= 0) return null;
+
+    $consulta = $pdo->prepare('SELECT e.id_producto, SUM(e.cantidad)::bigint AS unidades
+        FROM public.existencia e
+        JOIN public.ubicacion_inventario u USING (id_ubicacion)
+        JOIN public.tienda t USING (id_tienda)
+        JOIN public.producto p USING (id_producto)
+        WHERE u.estado AND t.estado AND p.estado AND t.id_tienda = :tienda
+        GROUP BY e.id_producto');
+    $consulta->execute([':tienda' => $tienda]);
+    $porProducto = $consulta->fetchAll(PDO::FETCH_KEY_PAIR);
+    $repetido = $pdo->prepare('SELECT 1 FROM public.importacion_nayax WHERE sha256=:sha LIMIT 1');
+    $repetido->execute([':sha' => $datos['hash_sha256']]);
+    return [
+        'id_tienda' => $tienda,
+        'saldos' => (object)$porProducto,
+        'confirmado' => (bool)$repetido->fetchColumn()
+    ];
+}
+
 /** Precarga y bloquea en una sola ida a Supabase las existencias del informe. */
 function nayaxCargarExistencias(PDO $pdo,array $ubicaciones,array $productos): array {
     $idsUbicacion=array_values(array_unique(array_map(static fn($u)=>(int)$u['id_ubicacion'],$ubicaciones)));
@@ -467,6 +495,7 @@ try {
         $resultado=nayaxConfirmar($pdo,$datos,$map,$nuevos,(string)($_POST['fecha_corte']??''),($_POST['declaracion_corte']??'')==='si',$usuarioActual);
         nayaxResponder(true,$resultado,'Importación confirmada; inventario actualizado.');
     }
+    $datos['inventario'] = nayaxVistaInventario($pdo, $datos);
     $datos['advertencias']=['Vista previa: el inventario se actualizará únicamente cuando confirme la importación.'];
     nayaxResponder(true,$datos,'Archivo validado. Revise los productos antes de confirmar.');
 } catch(DomainException $e) {
