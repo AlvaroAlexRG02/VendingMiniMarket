@@ -98,8 +98,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 );
             }
 
+            // Las resueltas (y las cerradas antiguas) salen del listado activo.
             incidencias =
-                resultado.data || [];
+                (resultado.data || []).filter(
+                    incidencia =>
+                        incidencia.estado !== "RESUELTA" &&
+                        incidencia.estado !== "CERRADA"
+                );
 
             actualizarEstadisticas();
 
@@ -842,9 +847,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             EN_PROCESO: "En proceso",
 
-            RESUELTA: "Resuelta",
-
-            CERRADA: "Cerrada"
+            RESUELTA: "Resuelta"
 
         };
 

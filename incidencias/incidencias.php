@@ -329,14 +329,6 @@ $usuario = $_SESSION["usuario"];
                             En proceso
                         </option>
 
-                        <option value="RESUELTA">
-                            Resuelta
-                        </option>
-
-                        <option value="CERRADA">
-                            Cerrada
-                        </option>
-
                     </select>
 
                 </div>
@@ -746,10 +738,6 @@ $usuario = $_SESSION["usuario"];
 
                     <option value="RESUELTA">
                         Resuelta
-                    </option>
-
-                    <option value="CERRADA">
-                        Cerrada
                     </option>
 
                 </select>
