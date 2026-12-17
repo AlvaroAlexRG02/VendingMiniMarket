@@ -66,7 +66,7 @@ header("Expires: 0");
 
                 <div>
                     <h1>Relaciones de abastecimiento</h1>
-                    <p>Ultra 1 y Ultra 2 pueden abastecerse entre sí. Ultralac solo recibe mercancía de esas tiendas.</p>
+                    <p>Ultra 1 y Ultra 2 pueden abastecerse entre sí. Ultralag solo recibe mercancía de esas tiendas.</p>
                 </div>
 
                 <a href="tienda.php" class="boton boton-borde">

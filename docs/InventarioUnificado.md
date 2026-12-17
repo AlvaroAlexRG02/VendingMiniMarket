@@ -6,11 +6,11 @@ La rama se preparó a partir de `main` en `970f29e`. Importar los commits incorp
 
 | Tienda en la copia | ID de tienda | Ubicación que se usa | Ubicaciones que se consolidan | Puede trasladar a |
 |---|---:|---:|---|---|
-| Ultra 1 | 1 | 9 | 1 y 2 | Ultra 2, Ultralac |
-| Ultra 2 | 2 | 10 | 3 y 4 | Ultra 1, Ultralac |
-| Ultralac | 3 | 11 | Se conserva la 11 | Solo recibe |
+| Ultra 1 | 1 | 9 | 1 y 2 | Ultra 2, Ultralag |
+| Ultra 2 | 2 | 10 | 3 y 4 | Ultra 1, Ultralag |
+| Ultralag | 3 | 11 | Se conserva la 11 | Solo recibe |
 
-La tienda 3 se llamaba UltraLag. Se mantienen sus identificadores. El movimiento original y su detalle siguen en el historial. Los traslados internos de consolidación dejan los saldos anteriores en cero y las ubicaciones 1 a 4 inactivas. El mínimo de cada producto es el mayor de sus mínimos en esa tienda. Este criterio permite revisar los 166 casos con diferencias.
+Ultralag mantiene el ID de tienda 3 y el ID de ubicación 11. El movimiento original y su detalle siguen en el historial. Los traslados internos de consolidación dejan los saldos anteriores en cero y las ubicaciones 1 a 4 inactivas. El mínimo de cada producto es el mayor de sus mínimos en esa tienda. Este criterio permite revisar los 166 casos con diferencias.
 
 Las copias recientes ya pueden venir sin la tienda Prueba. Si aún existe, se inactiva junto con su máquina de prueba y se deshabilitan rutas obsoletas. Se comprueban los identificadores antes de hacer cambios. Bodega Ultralag ya estaba inactiva. Se conservan las cuentas, los pedidos, las ventas y los registros históricos. El SQL no aprueba recepciones pendientes. Actualiza las ubicaciones y el saldo de las recomendaciones pendientes o revisadas. Conserva las decisiones cerradas. La limpieza de recomendaciones de otro módulo queda fuera de este procedimiento.
 
@@ -57,7 +57,7 @@ El ensayo primero consolida sin modificar el total de cada producto por tienda. 
 |---|---:|---:|---:|---:|
 | Ultra 1 | 758 | 18.437 | 10.503 | 0 |
 | Ultra 2 | 956 | 14.060 | 11.490 | 2 |
-| Ultralac | 282 | 6.133 | 3.857 | 0 |
+| Ultralag | 282 | 6.133 | 3.857 | 0 |
 | Total | 1.996 | 38.630 | 25.850 | 2 |
 
 Cifras observadas en la muestra de 2.164 registros de existencia del 17 de diciembre de 2026. El total de productos cuenta una vez cada combinación de tienda y producto. Antes de normalizar había 231 saldos negativos. Los resultados pueden variar si cambió la base.
@@ -80,7 +80,7 @@ El modo de demostración acota el saldo entre el mayor de 6 y el mínimo más 2,
 ## Comprobaciones en la aplicación
 
 1. Revisá las tres tiendas en Inventario y Movimientos con un administrador. Con un encargado asignado a una sola tienda, verificá que solo vea lo autorizado. Revisá las asignaciones múltiples en Usuarios.
-2. En Salida elegí Agua Alma de Ultralac. La disponibilidad es de 16 unidades. Probá 999 y luego 10. La tabla debe rechazar 999 y permitir agregar solo 6 más después de las 10. Verificá que editar o quitar el renglón actualice el saldo.
+2. En Salida elegí Agua Alma de Ultralag. La disponibilidad es de 16 unidades. Probá 999 y luego 10. La tabla debe rechazar 999 y permitir agregar solo 6 más después de las 10. Verificá que editar o quitar el renglón actualice el saldo.
 3. En Traslado comprobá las cuatro rutas. Al cambiar de origen se limpia el destino. Un dependiente no puede trasladar entre tiendas. Una venta manual tampoco puede consumir más de lo disponible.
 4. En Ultra 2 buscá Fanta Kolita 600 ml con −1 y Gatorade Mora con −2. Solicitá un ajuste de Fanta a 5. Si se rechaza permanece en −1. Si se aprueba el cambio es +6 y pasa a stock bajo porque su mínimo era 5. Al superar el mínimo la alerta se resuelve.
 5. En otra copia de prueba importá ventas de Nayax. El filtro de negativos muestra el saldo previsto antes de confirmar. La simulación con 19 unidades vendidas y 16 disponibles deja −3. Repetir el archivo o solapar el período debe conservar ese saldo.

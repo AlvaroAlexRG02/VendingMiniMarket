@@ -8,7 +8,7 @@
  *   destino -> ubicación (tipo TIENDA) o máquina, nunca ambos
  *
  * Relaciones permitidas:
- *   Ultra 1 ↔ Ultra 2, ambas → Ultralac
+ *   Ultra 1 ↔ Ultra 2, ambas → Ultralag
  *
  * HU-18  Configuración de relaciones     crear_relacion
  *        Uso en traslados                validar_traslado
@@ -27,7 +27,7 @@ require_once __DIR__ . '/../../config/database.php';   // define $pdo
 require_once __DIR__ . '/../../config/session.php';    // inicia la sesión
 
 const ENTIDAD_AUDITORIA = 'RELACION_ABASTECIMIENTO';
-const COMBINACIONES_PERMITIDAS = 'Ultra 1 ↔ Ultra 2 y desde ambas hacia Ultralac';
+const COMBINACIONES_PERMITIDAS = 'Ultra 1 ↔ Ultra 2 y desde ambas hacia Ultralag';
 
 
 /* ==========================================================
@@ -498,7 +498,7 @@ function rutaOperativa(array $r): bool
 function validarReglas(array $r, ?array $actual = null): void
 {
     if (!rutaOperativa($r)) {
-        respuesta(false, null, 'La ruta no está permitida. Ultralac solo recibe traslados.', 409);
+        respuesta(false, null, 'La ruta no está permitida. Ultralag solo recibe traslados.', 409);
     }
     $origen = cargarUbicacion($r['id_tienda_origen']);
 

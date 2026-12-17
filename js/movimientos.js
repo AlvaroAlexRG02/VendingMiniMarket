@@ -1201,7 +1201,7 @@ function cargarUbicacionesHU21(ubicaciones) {
     if (ayuda) {
         ayuda.hidden = !traslado;
         ayuda.textContent = fuentes.length
-            ? 'Ultralac solo recibe traslados.'
+            ? 'Ultralag solo recibe traslados.'
             : 'No hay rutas activas entre las tiendas a las que tenés acceso.';
     }
 }

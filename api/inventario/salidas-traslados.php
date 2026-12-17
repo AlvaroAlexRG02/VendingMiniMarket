@@ -54,7 +54,7 @@ function relacionDestino2322(PDO $pdo, array $origen, array $destino): int
     $de = (int)$origen['id_tienda'];
     $a = (int)$destino['id_tienda'];
     if ($origen['tipo'] !== 'TIENDA' || $destino['tipo'] !== 'TIENDA' || !permiteRutaInventario($de, $a)) {
-        throw new DomainException('Traslado no permitido. Ultra 1 y Ultra 2 pueden enviarse entre sí y a Ultralac.');
+        throw new DomainException('Traslado no permitido. Ultra 1 y Ultra 2 pueden enviarse entre sí y a Ultralag.');
     }
     $st = $pdo->prepare('SELECT id_relacion FROM public.relacion_abastecimiento
                          WHERE id_tienda_origen = :origen AND id_tienda_destino = :destino

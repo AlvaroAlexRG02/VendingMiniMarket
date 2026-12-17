@@ -1277,7 +1277,7 @@ header('Expires: 0');
     <script src="../js/app.js"></script>
 
 
-    <script src="../js/movimientos.js?v=20261217-1"></script>
+    <script src="../js/movimientos.js?v=20261217-2"></script>
     <!-- Solo lectura: paneles de Salida y Traslado (HU-22/HU-23) -->
 
     <!-- Accesos a pantallas independientes. No se modifica movimientos.js. -->

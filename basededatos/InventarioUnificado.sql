@@ -31,7 +31,7 @@ BEGIN
   -- La tienda Prueba y su máquina ya no existen en las copias más recientes.
   -- Si aún están presentes, comprobar su identidad antes de desactivarlas.
   IF (SELECT count(*) FROM public.tienda WHERE estado AND tipo='TIENDA' AND
-       (id_tienda,nombre) IN ((1,'Ultrapark 1'),(2,'Ultrapark 2'),(3,'UltraLag'))) <> 3 OR
+       (id_tienda,nombre) IN ((1,'Ultrapark 1'),(2,'Ultrapark 2'),(3,'UltraLag'),(3,'Ultralag'))) <> 3 OR
     EXISTS (SELECT 1 FROM public.tienda WHERE estado AND id_tienda NOT IN (1,2,3,7)) OR
     EXISTS (SELECT 1 FROM public.tienda WHERE id_tienda=7 AND
        (nombre IS DISTINCT FROM 'Prueba' OR tipo IS DISTINCT FROM 'TIENDA')) OR
@@ -96,7 +96,8 @@ BEGIN
   UPDATE public.ubicacion_inventario SET estado=false WHERE id_ubicacion IN(1,2,3,4);
   UPDATE public.maquina SET estado=false WHERE id_maquina=7 AND id_tienda=7;
   UPDATE public.tienda SET estado=false,es_principal=false WHERE id_tienda=7;
-  UPDATE public.tienda SET nombre=CASE id_tienda WHEN 1 THEN 'Ultra 1' WHEN 2 THEN 'Ultra 2' ELSE 'Ultralac' END
+  UPDATE public.tienda SET nombre=CASE id_tienda WHEN 1 THEN 'Ultra 1' WHEN 2 THEN 'Ultra 2' ELSE 'Ultralag' END,
+    ubicacion=CASE WHEN id_tienda=3 AND ubicacion='UltraLag' THEN 'Ultralag' ELSE ubicacion END
     WHERE id_tienda IN(1,2,3);
   UPDATE public.ubicacion_inventario u SET nombre=t.nombre FROM public.tienda t
     WHERE u.id_tienda=t.id_tienda AND u.id_ubicacion IN (9,10,11);

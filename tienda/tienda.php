@@ -94,7 +94,7 @@ header("Expires: 0");
                             <div class="tarjeta-estadistica-valor" id="totalPrincipalesTienda">0</div>
                         </div>
                     </div>
-                    <div class="tarjeta-estadistica-cambio">Ultra 1, Ultra 2 y Ultralac</div>
+                    <div class="tarjeta-estadistica-cambio">Ultra 1, Ultra 2 y Ultralag</div>
                 </article>
 
                 <article class="tarjeta-estadistica borde-naranja">
