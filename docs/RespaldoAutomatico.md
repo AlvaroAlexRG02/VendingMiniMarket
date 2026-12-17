@@ -56,6 +56,6 @@ La consulta y la descarga de la página funcionan sin instalar PostgreSQL en la 
 psql -X -h 127.0.0.1 -d vmm_prueba_vacia -v ON_ERROR_STOP=1 --single-transaction -f vending.sql
 ```
 
-4. Tras validar la nueva solución, integrar en `main` y desplegar con los ajustes del equipo. El cron solicita un respaldo diario a las 00:15 de Costa Rica. La hora de inicio puede variar. Evitar que un proceso local anterior duplique el cron.
+4. Tras validar la nueva solución, integrar en `main` y desplegar con los ajustes del equipo. El cron solicita un respaldo diario a las 01:25 de Costa Rica. La hora de inicio puede variar. Evitar que un proceso local anterior duplique el cron.
 5. Revisar tres días seguidos con **AUTOMATICO / EXITOSO** en la página, además de descargar y restaurar una muestra real en un entorno aislado. Si falla la conexión o GitHub no inicia el trabajo, puede faltar una fila. Revisar también Actions.
 6. Si falla el almacenamiento, el sistema guarda el intento como fallido cuando la base admite escritura. Si se guardó el objeto y luego falló el registro, comprobar los archivos del bucket antes de reintentar.
