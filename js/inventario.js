@@ -226,7 +226,7 @@ function prepararEtiquetaUbicacionInventarioHU20() {
     );
 
     if (etiqueta) {
-        etiqueta.textContent = "Ubicación";
+        etiqueta.textContent = "Tienda";
     }
 }
 
@@ -266,7 +266,7 @@ function cargarUbicacionesFiltroInventarioHU20(
     );
 
     opcionTodas.value = "";
-    opcionTodas.textContent = "Todas las ubicaciones";
+    opcionTodas.textContent = "Todas las tiendas";
 
     selector.appendChild(opcionTodas);
 

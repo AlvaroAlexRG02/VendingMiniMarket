@@ -604,7 +604,7 @@ header("Expires: 0");
     <!-- JavaScript general -->
     <script src="../js/paginador.js"></script>
     <script src="../js/app.js"></script>
-    <script src="../js/inventario.js?v=20261217-1"></script>
+    <script src="../js/inventario.js?v=20261217-2"></script>
 
 </body>
 

@@ -188,6 +188,11 @@ if ($idUbicacion > 0) {
     $params[':id_ubicacion'] = $idUbicacion;
 }
 
+// Las tarjetas corresponden a la tienda elegida, sin depender de la página,
+// la búsqueda ni del filtro de productos. Se conserva el alcance del usuario.
+$condicionesResumen = $condiciones;
+$paramsResumen = $params;
+
 if ($idCategoria > 0) {
     $condiciones[] = 'p.id_categoria = :id_categoria';
     $params[':id_categoria'] = $idCategoria;
@@ -388,15 +393,9 @@ try {
 
 
     /* ==========================================================
-       RESUMEN GENERAL VISIBLE PARA EL USUARIO
+       RESUMEN DE LAS TIENDAS SELECCIONADAS
     ========================================================== */
 
-    $condicionesResumen = [
-        'ui.estado = TRUE AND t.estado = TRUE',
-        'p.estado = TRUE',
-    ];
-    $paramsResumen = [];
-    agregarRestriccionTiendas($tiendasVisibles, $condicionesResumen, $paramsResumen);
     $whereResumen = 'WHERE ' . implode("\n AND ", $condicionesResumen);
 
     $sqlResumen = "
@@ -432,43 +431,30 @@ try {
        MOVIMIENTOS CONFIRMADOS DEL DÍA
     ========================================================== */
 
-    $condicionesMovimientos = ["mi.estado = 'CONFIRMADO'", 'mi.fecha_movimiento::date = CURRENT_DATE'];
+    // Contar cada traslado solo una vez, aunque ambas tiendas sean visibles.
+    $alcanceMovimientos = ['t.estado = TRUE'];
     $paramsMovimientos = [];
-
-    if ($tiendasVisibles !== null) {
-        if (!$tiendasVisibles) {
-            $condicionesMovimientos[] = 'FALSE';
-        } else {
-            $marcadores = [];
-
-            foreach ($tiendasVisibles as $i => $idTiendaVisible) {
-                $clave = ':mov_tienda_' . $i;
-                $marcadores[] = $clave;
-                $paramsMovimientos[$clave] = (int)$idTiendaVisible;
-            }
-
-            $lista = implode(', ', $marcadores);
-            $condicionesMovimientos[] = "(
-                EXISTS (
-                    SELECT 1
-                    FROM ubicacion_inventario uio
-                    WHERE uio.id_ubicacion = mi.id_ubicacion_origen
-                      AND uio.id_tienda IN ($lista)
-                )
-                OR EXISTS (
-                    SELECT 1
-                    FROM ubicacion_inventario uid
-                    WHERE uid.id_ubicacion = mi.id_ubicacion_destino
-                      AND uid.id_tienda IN ($lista)
-                )
-            )";
-        }
+    agregarRestriccionTiendas($tiendasVisibles, $alcanceMovimientos, $paramsMovimientos);
+    if ($idTienda > 0) {
+        $alcanceMovimientos[] = 'ui.id_tienda = :id_tienda';
+        $paramsMovimientos[':id_tienda'] = $idTienda;
     }
-
-    $sqlMovimientos = '
+    if ($idUbicacion > 0) {
+        $alcanceMovimientos[] = 'ui.id_ubicacion = :id_ubicacion AND ui.estado';
+        $paramsMovimientos[':id_ubicacion'] = $idUbicacion;
+    }
+    $whereMovimiento = implode(' AND ', $alcanceMovimientos);
+    $sqlMovimientos = "
         SELECT COUNT(*)
         FROM movimiento_inventario mi
-        WHERE ' . implode("\n AND ", $condicionesMovimientos);
+        WHERE mi.estado = 'CONFIRMADO'
+          AND (mi.fecha_movimiento AT TIME ZONE 'America/Costa_Rica')::date
+              = (now() AT TIME ZONE 'America/Costa_Rica')::date
+          AND EXISTS (
+              SELECT 1 FROM ubicacion_inventario ui JOIN tienda t USING (id_tienda)
+              WHERE ui.id_ubicacion IN (mi.id_ubicacion_origen,mi.id_ubicacion_destino)
+                AND $whereMovimiento
+          )";
 
     $consultaMovimientos = $pdo->prepare($sqlMovimientos);
 
