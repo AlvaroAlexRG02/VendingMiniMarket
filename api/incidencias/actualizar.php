@@ -73,8 +73,7 @@ try {
         [
             "ABIERTA",
             "EN_PROCESO",
-            "RESUELTA",
-            "CERRADA"
+            "RESUELTA"
         ],
         true
     )) {
