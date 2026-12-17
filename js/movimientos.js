@@ -13,6 +13,10 @@ const estadoHU21 = {
     conservarMensajeTrasReset: false,
     itemsMovimiento: [],
     pedidoTablaActual: "",
+    destinosTraslado: {},
+    stockDestino: null,
+    consultaStock: 0,
+    errorStock: false,
     stockOrigenHU22: new Map(),
     stockOrigenUbicacionHU22: 0
 };
@@ -110,7 +114,10 @@ function registrarEventosHU21() {
 
             estadoHU21.itemsMovimiento = [];
             estadoHU21.pedidoTablaActual = "";
-            renderizarTablaMovimientoHU21();
+            document.getElementById('ubicacionOrigen').value = '';
+            document.getElementById('ubicacionDestino').value = '';
+            document.getElementById('cantidadMovimiento').value = '';
+            cargarStockOrigenHU22HU23();
             actualizarTipoMovimientoHU21();
             actualizarResumenHU21();
 
@@ -168,6 +175,7 @@ function registrarEventosHU21() {
 
 
     destino?.addEventListener("change", () => {
+        if (tipo.value === 'traslado') cargarStockOrigenHU22HU23();
         cargarPedidosHU21(estadoHU21.pedidos);
         renderizarTablaMovimientoHU21();
         actualizarResumenHU21();
@@ -175,6 +183,8 @@ function registrarEventosHU21() {
 
     document.getElementById("ubicacionOrigen")?.addEventListener("change", async () => {
         estadoHU21.itemsMovimiento = [];
+        document.getElementById('ubicacionDestino').value = '';
+        cargarUbicacionesHU21(estadoHU21.ubicaciones);
         renderizarTablaMovimientoHU21();
         await cargarStockOrigenHU22HU23();
     });
@@ -340,6 +350,7 @@ async function cargarDatosHU21(silencioso = false) {
                 : [];
 
 
+        estadoHU21.destinosTraslado = resultado.data?.destinos_traslado || {};
         estadoHU21.ubicaciones =
             Array.isArray(
                 resultado.data?.ubicaciones
@@ -1166,109 +1177,68 @@ function normalizarHU21(
   UBICACIONES
 =========================================================*/
 
-function cargarUbicacionesHU21(
-    ubicaciones
-) {
-
-    const selectores = [
-
-        document.getElementById(
-            "ubicacionDestino"
-        ),
-
-        document.getElementById(
-            "ubicacionOrigen"
-        )
-
-    ];
-
-
-    selectores.forEach(
-        (selector) => {
-
-            if (!selector) {
-                return;
-            }
-
-
-            const seleccionado =
-                selector.value;
-
-
-            selector.innerHTML =
-                "";
-
-
-            const opcionInicial =
-                document.createElement(
-                    "option"
-                );
-
-
-            opcionInicial.value =
-                "";
-
-
-            opcionInicial.textContent =
-                ubicaciones.length > 0
-                    ? "Seleccione una ubicación"
-                    : "No hay ubicaciones disponibles";
-
-
-            selector.appendChild(
-                opcionInicial
-            );
-
-
-            ubicaciones.forEach(
-                (ubicacion) => {
-
-                    const opcion =
-                        document.createElement(
-                            "option"
-                        );
-
-
-                    opcion.value =
-                        String(
-                            ubicacion.id_ubicacion
-                        );
-
-
-                    opcion.textContent =
-                        `${ubicacion.tienda} — ` +
-                        `${ubicacion.nombre} ` +
-                        `(${ubicacion.tipo})`;
-
-
-                    selector.appendChild(
-                        opcion
-                    );
-
-                }
-            );
-
-
-            if (
-                seleccionado &&
-                Array.from(
-                    selector.options
-                ).some(
-                    (opcion) =>
-                        opcion.value ===
-                        seleccionado
-                )
-            ) {
-
-                selector.value =
-                    seleccionado;
-
-            }
-
+function cargarUbicacionesHU21(ubicaciones) {
+    const traslado = document.getElementById('tipoMovimiento')?.value === 'traslado';
+    const origen = document.getElementById('ubicacionOrigen');
+    const destino = document.getElementById('ubicacionDestino');
+    const rutas = estadoHU21.destinosTraslado;
+    const llenar = (control, opciones, titulo) => {
+        if (!control) return;
+        const anterior = control.value;
+        control.replaceChildren(new Option(titulo, ''));
+        for (const u of opciones) {
+            const etiqueta = u.tienda === u.nombre ? u.tienda : u.tienda + ' — ' + u.nombre;
+            control.add(new Option(etiqueta, u.id_ubicacion));
         }
-    );
+        if (opciones.some(u => String(u.id_ubicacion) === anterior)) control.value = anterior;
+    };
+    const fuentes = traslado ? ubicaciones.filter(u => rutas[u.id_ubicacion]?.length) : ubicaciones;
+    llenar(origen, fuentes, fuentes.length ? 'Seleccione una ubicación' : 'Sin ubicaciones disponibles');
+    const ids = rutas[origen?.value] || [];
+    llenar(destino, traslado ? ubicaciones.filter(u => ids.includes(Number(u.id_ubicacion))) : ubicaciones,
+        traslado && !origen?.value ? 'Seleccione primero el origen' : 'Seleccione una ubicación');
+    const ayuda = document.getElementById('ayudaRutaMovimiento');
+    if (ayuda) {
+        ayuda.hidden = !traslado;
+        ayuda.textContent = fuentes.length
+            ? 'Ultralac solo recibe traslados.'
+            : 'No hay rutas activas entre las tiendas a las que tenés acceso.';
+    }
 }
 
+function mostrarDisponibilidadHU21(texto, error = false) {
+    const aviso = document.getElementById('disponibleMovimiento');
+    if (!aviso) return;
+    aviso.hidden = !texto;
+    aviso.textContent = texto;
+    aviso.style.color = error ? '#b42318' : '';
+    document.getElementById('cantidadMovimiento')?.setAttribute('aria-invalid', String(error));
+}
+
+// El saldo incluye las unidades ya reservadas en la tabla del formulario.
+function actualizarDisponibilidadHU21() {
+    const tipo = document.getElementById('tipoMovimiento')?.value;
+    const id = Number(document.getElementById('productoMovimiento')?.value);
+    if (!['salida', 'traslado'].includes(tipo) || !id) return mostrarDisponibilidadHU21('');
+    const origen = document.getElementById('ubicacionOrigen');
+    if (!origen?.value) return mostrarDisponibilidadHU21('Seleccioná una tienda de origen para ver las existencias.');
+    if (estadoHU21.errorStock) return mostrarDisponibilidadHU21('No se pudo consultar el stock. Volvé a elegir el origen.', true);
+    if (estadoHU21.stockOrigenUbicacionHU22 !== Number(origen.value)) {
+        return mostrarDisponibilidadHU21('Consultando existencias…');
+    }
+    const stock = Number(estadoHU21.stockOrigenHU22.get(id) ?? 0);
+    const agregado = estadoHU21.itemsMovimiento.find(item => item.id_producto === id)?.cantidad || 0;
+    const saldo = stock - agregado;
+    const campo = document.getElementById('cantidadMovimiento');
+    const lugar = origen.selectedOptions[0].textContent;
+    if (stock <= 0) {
+        return mostrarDisponibilidadHU21(lugar + ' tiene ' + stock + ' unidades. No se puede retirar este producto.', true);
+    }
+    const excede = Number(campo.value) > saldo;
+    const texto = lugar + ' tiene ' + stock + (stock === 1 ? ' unidad.' : ' unidades.')
+        + (agregado ? ' En la tabla hay ' + agregado + '. Podés agregar ' + Math.max(0, saldo) + '.' : '');
+    mostrarDisponibilidadHU21(texto + (excede ? ' Reducí la cantidad.' : ''), excede || !campo.validity.valid || saldo < 0);
+}
 
 /*=========================================================
   PROVEEDORES
@@ -1439,31 +1409,29 @@ function agregarProductoTablaHU21() {
     const origen = document.getElementById('origenMercaderia')?.value;
     if (tipo === 'entrada' && origen === 'Pedido de compra') return;
     if (tipo === 'entrada' && !['Proveedor', 'Devolución'].includes(origen)) {
-        mostrarMensajeHU21('Seleccione primero el tipo de entrada.', 'error'); return;
+        mostrarDisponibilidadHU21('Seleccione primero el tipo de entrada.', true); return;
     }
     if (!esMovimientoSalida && tipo !== 'entrada') return;
     const id = Number(document.getElementById('productoMovimiento')?.value || 0);
     const cantidad = Number(document.getElementById('cantidadMovimiento')?.value || 0);
     const producto = estadoHU21.productos.find(p => Number(p.id_producto) === id);
     if (!producto || !Number.isSafeInteger(cantidad) || cantidad <= 0) {
-        mostrarMensajeHU21('Seleccione un producto y una cantidad entera mayor que cero.', 'error'); return;
+        mostrarDisponibilidadHU21('Seleccione un producto y una cantidad entera mayor que cero.', true); return;
     }
     if (esMovimientoSalida) {
         if (!estadoHU21.stockOrigenUbicacionHU22 ||
             estadoHU21.stockOrigenUbicacionHU22 !== Number(document.getElementById('ubicacionOrigen')?.value)) {
-            mostrarMensajeHU21('Seleccione primero la ubicación de origen y cargue sus existencias.', 'error'); return;
+            mostrarDisponibilidadHU21('Seleccione primero la ubicación de origen y cargue sus existencias.', true); return;
         }
         const disponible = Number(estadoHU21.stockOrigenHU22.get(id) || 0);
         const existente = estadoHU21.itemsMovimiento.find(p => p.id_producto === id);
         if (cantidad + Number(existente?.cantidad || 0) > disponible) {
-            mostrarMensajeHU21(disponible <= 0
-                ? 'Este producto no tiene existencias disponibles en la ubicación de origen elegida. Seleccione otro producto u origen.'
-                : `Stock insuficiente para este producto: hay ${disponible} unidad(es) en origen. Reduzca la cantidad.`, 'error'); return;
+            actualizarDisponibilidadHU21(); return;
         }
     } else if (origen === 'Proveedor') {
         const ids = [...estadoHU21.itemsMovimiento.map(p => p.id_producto), id];
         if (proveedoresComunesHU21(ids).length === 0) {
-            mostrarMensajeHU21('El producto no comparte un proveedor activo con los productos de la tabla.', 'error');
+            mostrarDisponibilidadHU21('El producto no comparte un proveedor activo con los productos de la tabla.', true);
             return;
         }
     }
@@ -1479,6 +1447,13 @@ function agregarProductoTablaHU21() {
     renderizarTablaMovimientoHU21();
 }
 
+
+function saldoDestinoHU23(item) {
+    if (!estadoHU21.stockDestino || !Number.isSafeInteger(item.cantidad) ||
+        item.cantidad <= 0 || item.cantidad > item.stockDisponible) return '—';
+    const actual = estadoHU21.stockDestino.get(item.id_producto) ?? 0;
+    return actual + ' → ' + (actual + item.cantidad);
+}
 
 function cambiarCantidadTablaHU21(evento) {
     if (!evento.target.matches('.cantidad-item-movimiento')) return;
@@ -1496,6 +1471,7 @@ function cambiarCantidadTablaHU21(evento) {
         ? `Ingrese un entero entre 0 y ${maximo ?? 'el límite permitido'}.` : '');
     if (['salida', 'traslado'].includes(tipo)) {
         const saldo = evento.target.closest('tr')?.cells?.[2];
+        if (tipo === 'traslado') evento.target.closest('tr').cells[3].textContent = saldoDestinoHU23(item);
         if (saldo) saldo.textContent = !invalida
             ? String(Number(item.stockDisponible || 0) - valor) : '—';
     }
@@ -1514,6 +1490,7 @@ function eliminarProductoTablaHU21(evento) {
 }
 
 function renderizarTablaMovimientoHU21() {
+    actualizarDisponibilidadHU21();
     const tbody = document.getElementById('tablaProductosMovimiento');
     if (!tbody) return;
     tbody.replaceChildren();
@@ -1522,9 +1499,10 @@ function renderizarTablaMovimientoHU21() {
     const esPedido = tipo === 'entrada' && document.getElementById('origenMercaderia')?.value === 'Pedido de compra';
     const cabeceras = tbody.closest('table')?.querySelectorAll('thead th') || [];
     const nuevas = esSalida
-        ? ['Producto', 'Stock origen', 'Saldo origen resultante', 'Destino', 'Cantidad a mover', 'Acción']
+        ? ['Producto', 'Stock origen', 'Saldo origen resultante', 'Destino antes → después', 'Cantidad a mover', 'Acción']
         : ['Producto', 'Solicitado', 'Ya recibido', 'Pendiente', 'Recibir ahora', 'Acción'];
     cabeceras.forEach((th, i) => { if (nuevas[i]) th.textContent = nuevas[i]; });
+    if (cabeceras[3]) cabeceras[3].hidden = tipo === 'salida';
     if (!estadoHU21.itemsMovimiento.length) {
         const tr = tbody.insertRow(); const td = tr.insertCell(); td.colSpan = 6;
         td.textContent = esSalida ? 'Seleccione origen y agregue productos con stock disponible.' :
@@ -1536,11 +1514,9 @@ function renderizarTablaMovimientoHU21() {
         texto(item.nombre);
         if (esSalida) {
             texto(item.stockDisponible ?? 0);
-            texto(Number.isSafeInteger(item.cantidad)
-                ? Number(item.stockDisponible ?? 0) - item.cantidad : '—');
-            texto(tipo === 'traslado'
-                ? document.getElementById('ubicacionDestino')?.selectedOptions?.[0]?.textContent?.trim() || 'Seleccione destino'
-                : 'Salida sin destino');
+            texto(Number.isSafeInteger(item.cantidad) && item.cantidad > 0 && item.cantidad <= item.stockDisponible
+                ? item.stockDisponible - item.cantidad : '—');
+            texto(saldoDestinoHU23(item)).hidden = tipo === 'salida';
         } else {
             texto(esPedido ? (item.solicitada ?? '—') : '—');
             texto(esPedido ? (item.recibida ?? '—') : '—');
@@ -1636,6 +1612,7 @@ function formatearFechaPedidoHU21(
 =========================================================*/
 
 function actualizarTipoMovimientoHU21() {
+    cargarUbicacionesHU21(estadoHU21.ubicaciones);
     const tipo = document.getElementById('tipoMovimiento')?.value || '';
     const entrada = tipo === 'entrada';
     const salida = tipo === 'salida';
@@ -1669,6 +1646,9 @@ function actualizarTipoMovimientoHU21() {
     const grupoObs = document.getElementById('grupoObservacionesMovimiento');
     if (grupoObs && !entrada) { grupoObs.hidden = !(salida || traslado); grupoObs.style.display = (salida || traslado) ? '' : 'none'; }
     const obs = document.getElementById('observacionesMovimiento');
+    const etiquetaObs = grupoObs?.querySelector('label');
+    if (etiquetaObs) etiquetaObs.textContent = entrada ? 'Motivo u observaciones' : 'Motivo del movimiento (obligatorio)';
+    if (obs) obs.maxLength = entrada ? 500 : 100;
     if (obs && !entrada) { obs.required = salida || traslado; obs.placeholder = 'Motivo obligatorio del movimiento (por ejemplo: reposición, entrega o abastecimiento)'; }
     const grupoRef = document.getElementById('grupoReferenciaMovimiento');
     if (grupoRef && !entrada) { grupoRef.hidden = true; grupoRef.style.display = 'none'; }
@@ -1909,6 +1889,7 @@ function establecerFechaHU21() {
 =========================================================*/
 
 function actualizarResumenHU21() {
+    actualizarDisponibilidadHU21();
     const unidades = estadoHU21.itemsMovimiento.reduce((s, p) => s +
         (Number.isSafeInteger(p.cantidad) && p.cantidad > 0 ? p.cantidad : 0), 0);
     const total = document.getElementById('totalUnidadesMovimiento');
@@ -1937,6 +1918,14 @@ function actualizarResumenHU21() {
 async function registrarEntradaHU21(evento) {
     evento.preventDefault();
     const tipoMovimientoActual = document.getElementById('tipoMovimiento')?.value;
+    const pendiente = document.getElementById('cantidadMovimiento');
+    const porPedido = tipoMovimientoActual === 'entrada' &&
+        document.getElementById('origenMercaderia')?.value === 'Pedido de compra';
+    if (pendiente?.value && !porPedido && ['entrada', 'salida', 'traslado'].includes(tipoMovimientoActual)) {
+        mostrarDisponibilidadHU21('Agregá la cantidad a la tabla o borrala antes de registrar.', true);
+        pendiente.focus();
+        return;
+    }
     if (tipoMovimientoActual === 'salida' || tipoMovimientoActual === 'traslado') {
         await registrarSalidaTrasladoHU22HU23();
         return;
@@ -2114,6 +2103,7 @@ function reiniciarControlesHU21(
     estadoHU21.productoSeleccionadoId = "";
     estadoHU21.itemsMovimiento = [];
     estadoHU21.pedidoTablaActual = "";
+    estadoHU21.consultaStock++;
     estadoHU21.stockOrigenUbicacionHU22 = 0;
     estadoHU21.stockOrigenHU22 = new Map();
 
@@ -2463,23 +2453,46 @@ function ocultarNotificacionCentralHU21() {
   HU-22 / HU-23 — CONSULTAR STOCK DE ORIGEN
 =========================================================*/
 async function cargarStockOrigenHU22HU23() {
+    const consulta = ++estadoHU21.consultaStock;
+    estadoHU21.errorStock = false;
+    estadoHU21.stockDestino = null;
+    const idDestino = document.getElementById('tipoMovimiento')?.value === 'traslado'
+        ? Number(document.getElementById('ubicacionDestino')?.value) : 0;
     const idOrigen = Number(document.getElementById('ubicacionOrigen')?.value || 0);
     estadoHU21.stockOrigenUbicacionHU22 = 0;
     estadoHU21.stockOrigenHU22 = new Map();
+    actualizarDisponibilidadHU21();
     if (!idOrigen) return;
     try {
-        const url = `../api/inventario/salidas-traslados.php?id_ubicacion_origen=${encodeURIComponent(idOrigen)}`;
+        const params = new URLSearchParams({ id_ubicacion_origen: idOrigen });
+        if (idDestino) params.set('id_ubicacion_destino', idDestino);
+        const url = '../api/inventario/salidas-traslados.php?' + params;
         const resp = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
         const res = await leerRespuestaJSONHU21(resp);
         if (resp.status === 401) { window.location.href = '../index/index.html'; return; }
         if (!resp.ok || !res.success) throw new Error(res.message || 'No se pudo consultar el stock.');
         // Evita aplicar una respuesta obsoleta si se cambió rápidamente de origen.
-        if (idOrigen !== Number(document.getElementById('ubicacionOrigen')?.value)) return;
+        if (consulta !== estadoHU21.consultaStock || idOrigen !== Number(document.getElementById('ubicacionOrigen')?.value)) return;
+        const porProducto = filas => new Map(filas.map(x => [Number(x.id_producto), Number(x.cantidad)]));
+        if (idDestino) {
+            const vista = res.data?.destino;
+            if (!vista?.permitido || Number(vista.id_ubicacion) !== idDestino) {
+                throw new Error(vista?.mensaje || 'La ruta no está habilitada.');
+            }
+            estadoHU21.stockDestino = porProducto(vista.stock);
+        }
         estadoHU21.stockOrigenUbicacionHU22 = idOrigen;
-        estadoHU21.stockOrigenHU22 = new Map((res.data?.stock || [])
-            .map(x => [Number(x.id_producto), Number(x.cantidad)]));
+        estadoHU21.stockOrigenHU22 = porProducto(res.data.stock);
+        for (const item of estadoHU21.itemsMovimiento) {
+            item.stockDisponible = estadoHU21.stockOrigenHU22.get(item.id_producto) ?? 0;
+        }
+        renderizarTablaMovimientoHU21();
     } catch (error) {
+        if (consulta !== estadoHU21.consultaStock) return;
+        estadoHU21.errorStock = true;
         mostrarMensajeHU21(error.message || 'No fue posible cargar existencias del origen.', 'error');
+    } finally {
+        if (consulta === estadoHU21.consultaStock) actualizarDisponibilidadHU21();
     }
 }
 
@@ -2495,8 +2508,11 @@ async function registrarSalidaTrasladoHU22HU23() {
     if (!idOrigen || (tipo === 'traslado' && (!idDestino || idDestino === idOrigen))) {
         mostrarMensajeHU21('Seleccione origen y un destino diferente cuando corresponda.', 'error'); return;
     }
-    if (!motivo) { mostrarMensajeHU21('Indique el motivo del movimiento.', 'error'); return; }
-    if (!items.length) { mostrarMensajeHU21('Agregue productos con cantidades mayores que cero.', 'error'); return; }
+    if (tipo === 'traslado' && !estadoHU21.destinosTraslado[idOrigen]?.includes(idDestino)) {
+        mostrarMensajeHU21('La ruta seleccionada no está habilitada.', 'error'); return;
+    }
+    if (!motivo || motivo.length > 100) { mostrarMensajeHU21('Indique el motivo del movimiento (máximo 100 caracteres).', 'error'); return; }
+    if (!items.length || items.length !== estadoHU21.itemsMovimiento.length) { mostrarMensajeHU21('Revise las cantidades o quite los productos sin unidades.', 'error'); return; }
     if (estadoHU21.stockOrigenUbicacionHU22 !== idOrigen ||
         items.some(x => !Number.isSafeInteger(x.cantidad) || x.cantidad < 0 ||
             x.cantidad > Number(estadoHU21.stockOrigenHU22.get(x.id_producto) || 0)) ||

@@ -27,7 +27,7 @@
         ACTIVAR: 'Relación activada'
     };
 
-    let opciones = { ubicaciones: [], maquinas: [] };
+    let opciones = { ubicaciones: [], maquinas: [], rutas: {} };
     let relaciones = [];
     let idEditando = null;
     let guardando = false;
@@ -273,7 +273,7 @@
         });
     }
 
-    /** Origen: ubicaciones activas; al editar se conserva la actual aunque esté inactiva. */
+    /** Solo las tiendas habilitadas para despachar. */
     function llenarOrigen(seleccionado = '') {
         const select = $('origenRelacion');
         const conservar = seleccionado !== '' ? String(seleccionado) : '';
@@ -282,7 +282,7 @@
             select,
             'Seleccione la ubicación de origen',
             opciones.ubicaciones
-                .filter((u) => u.estado || String(u.id_tienda) === conservar)
+                .filter((u) => u.estado && opciones.rutas[u.id_tienda]?.length)
                 .map((u) => [
                     u.id_tienda,
                     `${u.nombre} (${etiquetaTipo(u.tipo)})${u.estado ? '' : ' — inactiva'}`
@@ -331,13 +331,13 @@
             ? opciones.ubicaciones
                 .filter((u) => u.id_tienda !== origen
                     && (!soloPermitidos
-                        || (u.tipo === 'TIENDA' && (u.estado || String(u.id_tienda) === actual))))
+                        || (u.estado && opciones.rutas[origen]?.includes(u.id_tienda))))
                 .map((u) => [
                     u.id_tienda,
                     `${u.nombre} (${etiquetaTipo(u.tipo)})${u.estado ? '' : ' — inactiva'}`
                 ])
             : opciones.maquinas
-                .filter((m) => !soloPermitidos || m.estado || String(m.id_maquina) === actual)
+                .filter((m) => !soloPermitidos || (m.estado && opciones.rutas[origen]?.includes(m.id_tienda)))
                 .map((m) => [
                     m.id_maquina,
                     `${m.codigo} · ${m.nombre} (${m.tienda_nombre})${m.estado ? '' : ' — inactiva'}`

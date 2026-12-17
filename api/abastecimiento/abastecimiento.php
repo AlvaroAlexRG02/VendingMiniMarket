@@ -8,7 +8,7 @@
  *   destino -> ubicación (tipo TIENDA) o máquina, nunca ambos
  *
  * Relaciones permitidas:
- *   Bodega -> Tienda, Bodega -> Máquina, Tienda -> Máquina, Tienda -> Tienda
+ *   Ultra 1 ↔ Ultra 2, ambas → Ultralac
  *
  * HU-18  Configuración de relaciones     crear_relacion
  *        Uso en traslados                validar_traslado
@@ -22,11 +22,12 @@
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
+require_once __DIR__ . '/../../config/rutas_inventario.php';
 require_once __DIR__ . '/../../config/database.php';   // define $pdo
 require_once __DIR__ . '/../../config/session.php';    // inicia la sesión
 
 const ENTIDAD_AUDITORIA = 'RELACION_ABASTECIMIENTO';
-const COMBINACIONES_PERMITIDAS = 'Bodega → Tienda, Bodega → Máquina, Tienda → Máquina y Tienda → Tienda';
+const COMBINACIONES_PERMITIDAS = 'Ultra 1 ↔ Ultra 2 y desde ambas hacia Ultralac';
 
 
 /* ==========================================================
@@ -277,7 +278,7 @@ function accionOpciones(array $in): void
 
     $ubicaciones = db()->query("
         SELECT id_tienda, nombre, tipo, estado
-        FROM tienda
+        FROM tienda WHERE estado AND tipo='TIENDA'
         ORDER BY id_tienda
     ")->fetchAll();
 
@@ -285,10 +286,12 @@ function accionOpciones(array $in): void
         SELECT m.id_maquina, m.codigo, m.nombre, m.estado, m.id_tienda, t.nombre AS tienda_nombre
         FROM maquina m
         JOIN tienda t ON t.id_tienda = m.id_tienda
+        WHERE t.estado AND m.estado
         ORDER BY t.id_tienda, m.codigo
     ")->fetchAll();
 
     respuesta(true, [
+        'rutas' => RUTAS_INVENTARIO,
         'ubicaciones' => array_map(function (array $f): array {
             return [
                 'id_tienda' => (int)$f['id_tienda'],
@@ -479,13 +482,24 @@ function leerRelacion(array $in): array
     ];
 }
 
-/**
- * Valida que origen y destino existan, estén activos y formen una
- * combinación permitida. Al editar ($actual), un origen o destino que
- * ya estaba asignado puede conservarse aunque haya quedado inactivo.
- */
+/** Para equipos se comprueba la ruta de la tienda a la que pertenecen. */
+function rutaOperativa(array $r): bool
+{
+    $destino = (int)$r['id_destino'];
+    if ($r['destino_tipo'] === 'MAQUINA') {
+        $st = db()->prepare('SELECT m.id_tienda FROM maquina m JOIN tienda t USING(id_tienda)
+                              WHERE m.id_maquina = :id AND m.estado AND t.estado');
+        $st->execute([':id' => $destino]);
+        $destino = (int)$st->fetchColumn();
+    }
+    return permiteRutaInventario((int)$r['id_tienda_origen'], $destino);
+}
+
 function validarReglas(array $r, ?array $actual = null): void
 {
+    if (!rutaOperativa($r)) {
+        respuesta(false, null, 'La ruta no está permitida. Ultralac solo recibe traslados.', 409);
+    }
     $origen = cargarUbicacion($r['id_tienda_origen']);
 
     if (!$origen) {
@@ -686,6 +700,9 @@ function cambiarEstadoRelacion(array $in, bool $activar): void
         respuesta(false, null, $activar ? 'La relación ya está activa.' : 'La relación ya está inactiva.', 409);
     }
 
+    if ($activar && !rutaOperativa($actual)) {
+        respuesta(false, null, 'La ruta ya no está permitida.', 409);
+    }
     if ($activar && (!$actual['origen_activa'] || !$actual['destino_activo'])) {
         respuesta(false, null, 'No se puede activar: el origen o el destino de la relación está inactivo.', 409);
     }
@@ -765,12 +782,12 @@ function accionValidarTraslado(array $in): void
 
     $relacion = normalizarFilaRelacion($fila);
 
-    if (!$relacion['estado']) {
+    if (!$relacion['estado'] || !$relacion['origen_activa'] || !$relacion['destino_activo'] || !rutaOperativa($relacion)) {
         respuesta(true, [
             'permitido' => false,
             'motivo'    => 'INACTIVA',
             'relacion'  => $relacion,
-        ], 'Advertencia: la relación de abastecimiento existe pero está inactiva.');
+        ], 'La relación está inactiva o fuera de las rutas permitidas.');
     }
 
     respuesta(true, [

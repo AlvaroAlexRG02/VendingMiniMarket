@@ -9,6 +9,7 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
+require_once __DIR__ . '/../../config/rutas_inventario.php';
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../config/session.php';
 require_once __DIR__ . '/../../config/permisos.php';
@@ -36,7 +37,7 @@ function cargarUbicacion2322(PDO $pdo, int $id): ?array
                               ui.nombre, ui.estado, t.estado AS tienda_activa
                          FROM ubicacion_inventario ui
                          JOIN tienda t ON t.id_tienda = ui.id_tienda
-                        WHERE ui.id_ubicacion = :id LIMIT 1');
+                        WHERE ui.id_ubicacion = :id LIMIT 1 FOR SHARE OF ui,t');
     $st->execute([':id' => $id]);
     $row = $st->fetch(PDO::FETCH_ASSOC);
     return $row ?: null;
@@ -47,33 +48,18 @@ function activo2322($dato): bool
     return in_array($dato, [true, 1, '1', 't', 'true'], true);
 }
 
-/**
- * Retorna ID de relación activa para un traslado entre tiendas o hacia máquina.
- * Entre ubicaciones distintas de la misma tienda sin máquina se trata como
- * transferencia interna (HU-22), por lo que no requiere esta relación.
- * Una máquina de destino sí requiere una relación explícita.
- */
-function relacionDestino2322(PDO $pdo, array $origen, array $destino): ?int
+// El identificador de tienda es independiente del nombre y de la ubicación física.
+function relacionDestino2322(PDO $pdo, array $origen, array $destino): int
 {
-    if ($origen['id_maquina'] !== null && (int)$origen['id_tienda'] !== (int)$destino['id_tienda']) {
-        throw new DomainException('El abastecimiento entre tiendas desde una máquina no está configurado.');
+    $de = (int)$origen['id_tienda'];
+    $a = (int)$destino['id_tienda'];
+    if ($origen['tipo'] !== 'TIENDA' || $destino['tipo'] !== 'TIENDA' || !permiteRutaInventario($de, $a)) {
+        throw new DomainException('Traslado no permitido. Ultra 1 y Ultra 2 pueden enviarse entre sí y a Ultralac.');
     }
-
-    if ($destino['id_maquina'] === null && (int)$origen['id_tienda'] === (int)$destino['id_tienda']) {
-        return null;
-    }
-
-    if ($destino['id_maquina'] !== null) {
-        $st = $pdo->prepare('SELECT id_relacion FROM relacion_abastecimiento
-                             WHERE id_tienda_origen = :origen AND id_maquina_destino = :maquina
-                               AND estado = TRUE LIMIT 1');
-        $st->execute([':origen' => (int)$origen['id_tienda'], ':maquina' => (int)$destino['id_maquina']]);
-    } else {
-        $st = $pdo->prepare('SELECT id_relacion FROM relacion_abastecimiento
-                             WHERE id_tienda_origen = :origen AND id_tienda_destino = :destino
-                               AND estado = TRUE LIMIT 1');
-        $st->execute([':origen' => (int)$origen['id_tienda'], ':destino' => (int)$destino['id_tienda']]);
-    }
+    $st = $pdo->prepare('SELECT id_relacion FROM public.relacion_abastecimiento
+                         WHERE id_tienda_origen = :origen AND id_tienda_destino = :destino
+                           AND estado = TRUE LIMIT 1 FOR SHARE');
+    $st->execute([':origen'=>$de, ':destino'=>$a]);
     $id = $st->fetchColumn();
     if ($id === false) throw new DomainException('No existe una relación de abastecimiento activa entre origen y destino.');
     return (int)$id;
@@ -99,7 +85,7 @@ try {
         }
         exigirOperarEnUbicacion($pdo, (int)$origen['id_tienda']);
         $st = $pdo->prepare('SELECT id_producto, cantidad FROM existencia
-                             WHERE id_ubicacion = :origen AND cantidad > 0 ORDER BY id_producto');
+                             WHERE id_ubicacion = :origen ORDER BY id_producto');
         $st->execute([':origen' => $idOrigen]);
         $stock = array_map(static fn(array $r): array => [
             'id_producto' => (int)$r['id_producto'],
@@ -128,14 +114,12 @@ try {
                     exigirOperarEnUbicacion($pdo, (int)$destino['id_tienda']);
                     try {
                         $idRelacion = relacionDestino2322($pdo, $origen, $destino);
-                        if ($idRelacion !== null && !usuarioTieneRol([1, 2, 3])) {
-                            $vistaDestino['mensaje'] = 'Este rol no puede hacer traslados entre tiendas o hacia máquinas.';
+                        if (!usuarioTieneRol([1, 2, 3])) {
+                            $vistaDestino['mensaje'] = 'Este rol no puede hacer traslados entre tiendas.';
                         } else {
                             $vistaDestino['permitido'] = true;
-                            $vistaDestino['tipo'] = $idRelacion === null ? 'INTERNA' : 'ABASTECIMIENTO';
-                            $vistaDestino['mensaje'] = $idRelacion === null
-                                ? 'Transferencia interna autorizada.'
-                                : 'Relación de abastecimiento activa.';
+                            $vistaDestino['tipo'] = 'ABASTECIMIENTO';
+                            $vistaDestino['mensaje'] = 'Relación de abastecimiento activa.';
                         }
                     } catch (DomainException $errorRelacion) {
                         $vistaDestino['mensaje'] = $errorRelacion->getMessage();
@@ -163,7 +147,7 @@ try {
         throw new DomainException('El tipo de movimiento debe ser salida o traslado.');
     }
     // HU-22: encargado y dependiente pueden mover mercadería dentro de la tienda.
-    // HU-23: abastecimiento entre tiendas o hacia máquinas, 1/2/3 solamente.
+    // HU-23: abastecimiento entre tiendas, 1/2/3 solamente.
     if (!usuarioTieneRol([1, 2, 3, 4])) responderMovimiento2322(false, null, 'Rol no autorizado.', 403);
 
     $idOrigen = numeroPositivo2322($datos['id_ubicacion_origen'] ?? null);
@@ -176,8 +160,8 @@ try {
     }
     $motivo = trim((string)($datos['motivo'] ?? ''));
     $observaciones = trim((string)($datos['observaciones'] ?? ''));
-    if ($motivo === '' || mb_strlen($motivo, 'UTF-8') > 150 || mb_strlen($observaciones, 'UTF-8') > 500) {
-        throw new DomainException('Debe indicar un motivo válido (máximo 150 caracteres).');
+    if ($motivo === '' || mb_strlen($motivo, 'UTF-8') > 100 || mb_strlen($observaciones, 'UTF-8') > 500) {
+        throw new DomainException('Debe indicar un motivo válido (máximo 100 caracteres).');
     }
     $items = $datos['items'] ?? null;
     if (!is_array($items) || count($items) < 1 || count($items) > 200) {
@@ -210,8 +194,8 @@ try {
         $idRelacion = null;
         if ($destino) {
             $idRelacion = relacionDestino2322($pdo, $origen, $destino);
-            if ($idRelacion !== null && !usuarioTieneRol([1, 2, 3])) {
-                throw new DomainException('Un dependiente no puede realizar abastecimientos entre tiendas o hacia máquinas.');
+            if (!usuarioTieneRol([1, 2, 3])) {
+                throw new DomainException('Un dependiente no puede realizar abastecimientos entre tiendas.');
             }
         }
 
@@ -261,7 +245,7 @@ try {
             $stockOrigen = $leer->fetch(PDO::FETCH_ASSOC);
             $antesOrigen = $stockOrigen ? (int)$stockOrigen['cantidad'] : 0;
             if ($antesOrigen < $cantidad) {
-                throw new DomainException("Stock insuficiente para producto #$idProducto. Disponible: $antesOrigen; solicitado: $cantidad. No se permiten saldos negativos sin autorización.");
+                throw new DomainException("Hay $antesOrigen unidades del producto #$idProducto y se solicitaron $cantidad. Revise el saldo antes de continuar.");
             }
             $despuesOrigen = $antesOrigen - $cantidad;
             $actualizar->execute([':cantidad' => $despuesOrigen, ':id' => (int)$stockOrigen['id_existencia']]);

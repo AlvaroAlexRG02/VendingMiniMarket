@@ -20,6 +20,7 @@
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
+require_once __DIR__ . '/../../config/rutas_inventario.php';
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../config/session.php';
 require_once __DIR__ . '/../../config/permisos.php';
@@ -141,7 +142,8 @@ function consultarOpcionesEntrada(
      * Ubicaciones
      */
     $condiciones = [
-        'ui.estado = TRUE'
+        'ui.estado = TRUE',
+        't.estado = TRUE'
     ];
 
     $parametros = [];
@@ -306,6 +308,7 @@ function consultarOpcionesEntrada(
         FROM pedido p
         JOIN proveedor pr ON pr.id_proveedor = p.id_proveedor
         JOIN ubicacion_inventario ui ON ui.id_ubicacion = p.id_ubicacion
+        JOIN tienda t ON t.id_tienda = ui.id_tienda AND t.estado
         JOIN pedido_detalle pd ON pd.id_pedido = p.id_pedido
         LEFT JOIN (
             SELECT m.id_pedido, dm.id_producto,
@@ -357,6 +360,7 @@ function consultarOpcionesEntrada(
         true,
         [
             'ubicaciones' => $ubicaciones,
+            'destinos_traslado' => destinosInventario($pdo, $ubicaciones),
             'productos' => $productos,
             'proveedores' => $proveedores,
             'proveedores_producto' => $proveedoresProducto,

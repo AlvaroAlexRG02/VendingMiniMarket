@@ -55,7 +55,7 @@ header("Expires: 0");
 
                 <div>
                     <h1>Tienda</h1>
-                    <p>Gestiona tiendas, bodegas y relaciones operativas para reflejar la operación multiubicación de UP1, UP2 y UltraLag.</p>
+                    <p>Gestiona las tiendas y sus relaciones de abastecimiento.</p>
                 </div>
 
                 <div class="acciones-encabezado-compras">
@@ -94,7 +94,7 @@ header("Expires: 0");
                             <div class="tarjeta-estadistica-valor" id="totalPrincipalesTienda">0</div>
                         </div>
                     </div>
-                    <div class="tarjeta-estadistica-cambio">UP1, UP2 y UltraLag contempladas</div>
+                    <div class="tarjeta-estadistica-cambio">Ultra 1, Ultra 2 y Ultralac</div>
                 </article>
 
                 <article class="tarjeta-estadistica borde-naranja">
