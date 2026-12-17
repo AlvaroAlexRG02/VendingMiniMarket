@@ -12,9 +12,22 @@ La rama se preparó a partir de `main` en `970f29e`. Importar los commits incorp
 
 La tienda 3 se llamaba UltraLag. Se mantienen sus identificadores. El movimiento original y su detalle siguen en el historial. Los traslados internos de consolidación dejan los saldos anteriores en cero y las ubicaciones 1 a 4 inactivas. El mínimo de cada producto es el mayor de sus mínimos en esa tienda. Este criterio permite revisar los 166 casos con diferencias.
 
-La tienda Prueba se inactiva junto con su máquina de prueba y se deshabilitan rutas obsoletas. Bodega Ultralag ya estaba inactiva. Se conservan las cuentas, los pedidos, las ventas y los registros históricos. El SQL no aprueba recepciones pendientes. Actualiza las ubicaciones y el saldo de las recomendaciones pendientes o revisadas. Conserva las decisiones cerradas. La limpieza de recomendaciones de otro módulo queda fuera de este procedimiento.
+Las copias recientes ya pueden venir sin la tienda Prueba. Si aún existe, se inactiva junto con su máquina de prueba y se deshabilitan rutas obsoletas. Se comprueban los identificadores antes de hacer cambios. Bodega Ultralag ya estaba inactiva. Se conservan las cuentas, los pedidos, las ventas y los registros históricos. El SQL no aprueba recepciones pendientes. Actualiza las ubicaciones y el saldo de las recomendaciones pendientes o revisadas. Conserva las decisiones cerradas. La limpieza de recomendaciones de otro módulo queda fuera de este procedimiento.
 
 Las reglas de traslado de la aplicación dependen de los ID de las tres tiendas. Cada envío requiere una ruta habilitada, un rol permitido y acceso a ambas tiendas. Esta versión está pensada para usarse junto al inventario consolidado. Integrar solo el código en producción antes de consolidar dejaría los saldos en bodegas y exhibiciones, con los traslados entre esas ubicaciones restringidos.
+
+## Ensayo rápido de un respaldo local
+
+Usá PostgreSQL 17 en tu computadora y un archivo `vending.sql` de confianza, extraído del ZIP propio del proyecto, fuera del repositorio. La prueba utiliza la conexión local a 127.0.0.1, crea `inventario_pruebas` si hace falta y se detiene si la base ya contiene tablas. La restauración del esquema público, la consolidación y el ajuste de demostración se revierten al finalizar. La base vacía permanece. Para simular el registro se utiliza el primer administrador activo de la copia.
+
+Desde la raíz del proyecto en PowerShell, ajustá la ruta si guardaste el respaldo en otra carpeta.
+
+```powershell
+$archivo = (Resolve-Path "$HOME\Downloads\vending.sql" -ErrorAction Stop).Path
+& "$env:ProgramFiles\PostgreSQL\17\bin\psql.exe" -X -h 127.0.0.1 -p 5432 -U postgres -d postgres -v "respaldo=$archivo" -f ".\basededatos\EnsayarRespaldoLocal.psql"
+```
+
+El mensaje `ENSAYO OK` confirma los controles sobre esa copia. Los totales dependen de la fecha del respaldo. Antes de preparar una demostración persistente verificá si corresponde conservar las existencias o simular ajustes.
 
 ## Ensayo en PowerShell con una copia local
 

@@ -1,0 +1,110 @@
+-- VendingMiniMarket | Ensayo local en PostgreSQL 17 con psql.
+-- Pasar la ruta absoluta del respaldo propio mediante -v respaldo=RUTA, fuera de Git.
+-- Ejecutar únicamente con psql -X -h 127.0.0.1 -U postgres -d postgres -v respaldo=RUTA -f EnsayarRespaldoLocal.psql
+-- Se crea inventario_pruebas si no existe. El ensayo revierte tanto los datos como el esquema.
+-- No contiene credenciales. No cargar este archivo en el editor de Supabase.
+\set ON_ERROR_STOP on
+\set VERBOSITY terse
+\set QUIET on
+\pset pager off
+\encoding UTF8
+DO $local$
+BEGIN
+  IF current_database() <> 'postgres' OR inet_server_addr() IS DISTINCT FROM inet '127.0.0.1'
+     OR inet_client_addr() IS DISTINCT FROM inet '127.0.0.1'
+     OR current_setting('server_version_num')::integer / 10000 <> 17 THEN
+     RAISE EXCEPTION 'Use postgres en PostgreSQL 17 local, con -h 127.0.0.1.';
+  END IF;
+END $local$;
+SELECT 'CREATE DATABASE inventario_pruebas TEMPLATE template0 ENCODING ''UTF8'''
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname='inventario_pruebas')
+\gexec
+\connect inventario_pruebas
+\encoding UTF8
+BEGIN;
+DO $local$
+BEGIN
+  IF current_database() <> 'inventario_pruebas' OR inet_server_addr() IS DISTINCT FROM inet '127.0.0.1'
+     OR inet_client_addr() IS DISTINCT FROM inet '127.0.0.1' THEN
+    RAISE EXCEPTION 'La copia debe estar en este equipo.';
+  END IF;
+  IF NOT pg_try_advisory_xact_lock(604017,171226) THEN
+    RAISE EXCEPTION 'Hay otro ensayo en curso.';
+  END IF;
+  IF EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+             WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_%')
+     OR EXISTS(SELECT 1 FROM pg_proc WHERE pronamespace='public'::regnamespace) THEN
+    RAISE EXCEPTION 'inventario_pruebas ya tiene objetos. Se detuvo sin sobrescribir nada.';
+  END IF;
+END $local$;
+SET LOCAL client_min_messages=warning;
+\echo 1/3 - Leyendo vending.sql en una transaccion local.
+SELECT version() ILIKE '%windows%' OR version() ILIKE '%visual c++%' OR version() ILIKE '%mingw%' AS es_windows \gset
+\if :es_windows
+\o NUL
+\else
+\o /dev/null
+\endif
+\i :respaldo
+\o
+SET LOCAL search_path = public,pg_catalog;
+SET LOCAL client_min_messages=warning;
+SET LOCAL lock_timeout='5s';
+DO $control$
+DECLARE admin_local bigint;
+BEGIN
+ IF current_database() <> 'inventario_pruebas' OR inet_server_addr() IS DISTINCT FROM inet '127.0.0.1' THEN
+   RAISE EXCEPTION 'Se interrumpió la conexión local.';
+ END IF;
+ IF EXISTS(SELECT 1 FROM public.bitacora_auditoria WHERE accion='UNIFICAR_INVENTARIO_V1') THEN
+    RAISE EXCEPTION 'Esta copia ya fue consolidada. Elija una copia anterior.';
+ END IF;
+ SELECT min(id_usuario) INTO admin_local FROM public.usuario WHERE estado AND id_rol=1;
+ IF admin_local IS NULL THEN RAISE EXCEPTION 'Falta un administrador activo en la copia.'; END IF;
+ -- Se simula el rol solo en esta transacción, que siempre se revierte.
+ PERFORM set_config('vmm.operador',admin_local::text,true);
+END $control$;
+CREATE TEMP TABLE vmm_previo ON COMMIT DROP AS
+ SELECT u.id_tienda,e.id_producto,sum(e.cantidad)::bigint saldo
+ FROM public.existencia e JOIN public.ubicacion_inventario u USING(id_ubicacion)
+ WHERE u.estado GROUP BY u.id_tienda,e.id_producto;
+SELECT count(*) AS tiendas_activas, (SELECT count(*) FROM public.ubicacion_inventario WHERE estado) AS ubicaciones_activas FROM public.tienda WHERE estado;
+\echo 2/3 - Consolidando sin alterar los totales por tienda.
+SAVEPOINT antes_de_unificar;
+SET LOCAL vmm.modo = 'conservar';
+\ir InventarioUnificado.sql
+
+DO $validar$
+BEGIN
+ IF EXISTS (SELECT 1 FROM vmm_previo p FULL JOIN
+    (SELECT u.id_tienda,e.id_producto,e.cantidad FROM public.existencia e
+     JOIN public.ubicacion_inventario u USING(id_ubicacion) WHERE u.estado) f USING(id_tienda,id_producto)
+    WHERE p.saldo IS DISTINCT FROM f.cantidad)
+ THEN RAISE EXCEPTION 'Los saldos por producto no coinciden.'; END IF;
+END $validar$;
+ROLLBACK TO SAVEPOINT antes_de_unificar;
+\echo 3/3 - Simulando el ajuste y comprobando las rutas.
+SET LOCAL vmm.modo = 'demo';
+\ir InventarioUnificado.sql
+
+DO $validar$
+BEGIN
+ IF (SELECT count(*) FROM public.relacion_abastecimiento WHERE estado AND id_tienda_destino IS NOT NULL)<>4
+    OR (SELECT count(*) FROM public.relacion_abastecimiento WHERE estado AND
+        (id_tienda_origen,id_tienda_destino) IN ((1,2),(2,1),(1,3),(2,3)))<>4
+    OR EXISTS(SELECT 1 FROM public.existencia WHERE id_ubicacion IN (1,2,3,4) AND cantidad<>0)
+    OR EXISTS(SELECT 1 FROM public.alerta_inventario WHERE id_ubicacion IN (1,2,3,4) AND estado<>'RESUELTA')
+    OR (SELECT count(*) FROM public.existencia WHERE (id_ubicacion,id_producto,cantidad) IN
+        ((10,12,-1),(10,22,-2),(11,817,16)))<>3 THEN
+    RAISE EXCEPTION 'Falló un control de rutas, alertas o excepciones de la demostración.';
+ END IF;
+END $validar$;
+SELECT t.nombre AS tienda,count(*) AS productos,sum(p.saldo) AS antes,sum(e.cantidad) AS demo,
+ count(*) FILTER(WHERE p.saldo<0) AS neg_antes,count(*) FILTER(WHERE e.cantidad<0) AS neg_demo,
+ count(*) FILTER(WHERE p.saldo<>e.cantidad) AS ajustados
+FROM public.existencia e JOIN public.ubicacion_inventario u USING(id_ubicacion)
+JOIN public.tienda t ON t.id_tienda=u.id_tienda
+JOIN vmm_previo p ON p.id_tienda=u.id_tienda AND p.id_producto=e.id_producto
+WHERE u.estado AND t.estado GROUP BY t.id_tienda,t.nombre ORDER BY t.id_tienda;
+ROLLBACK;
+\echo ENSAYO OK - Se revirtieron los datos locales. Tres tiendas y cuatro rutas verificadas.

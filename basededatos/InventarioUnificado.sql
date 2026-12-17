@@ -28,9 +28,14 @@ BEGIN
   END IF;
 
   -- Identificar por claves y verificar los nombres antes de cambiar las etiquetas.
-  IF (SELECT count(*) FROM public.tienda WHERE estado) <> 4 OR
-    (SELECT count(*) FROM public.tienda WHERE estado AND tipo='TIENDA' AND
-       (id_tienda,nombre) IN ((1,'Ultrapark 1'),(2,'Ultrapark 2'),(3,'UltraLag'),(7,'Prueba'))) <> 4 OR
+  -- La tienda Prueba y su máquina ya no existen en las copias más recientes.
+  -- Si aún están presentes, comprobar su identidad antes de desactivarlas.
+  IF (SELECT count(*) FROM public.tienda WHERE estado AND tipo='TIENDA' AND
+       (id_tienda,nombre) IN ((1,'Ultrapark 1'),(2,'Ultrapark 2'),(3,'UltraLag'))) <> 3 OR
+    EXISTS (SELECT 1 FROM public.tienda WHERE estado AND id_tienda NOT IN (1,2,3,7)) OR
+    EXISTS (SELECT 1 FROM public.tienda WHERE id_tienda=7 AND
+       (nombre IS DISTINCT FROM 'Prueba' OR tipo IS DISTINCT FROM 'TIENDA')) OR
+    EXISTS (SELECT 1 FROM public.maquina WHERE id_maquina=7 AND id_tienda IS DISTINCT FROM 7) OR
     (SELECT count(*) FROM public.ubicacion_inventario WHERE estado) <> 7 OR
     (SELECT count(*) FROM public.ubicacion_inventario WHERE estado AND id_maquina IS NULL AND
        (id_ubicacion,id_tienda,tipo) IN ((1,1,'BODEGA'),(2,1,'EXHIBICION'),(3,2,'BODEGA'),
