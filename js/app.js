@@ -1554,7 +1554,7 @@ function formatearMonedaCRC(valor) {
         {
             style: "currency",
             currency: "CRC",
-            minimumFractionDigits: 0,
+            minimumFractionDigits: 2,
             maximumFractionDigits: 2
         }
     ).format(Number(valor) || 0);
@@ -4546,7 +4546,7 @@ function mostrarElementoVending(id, mostrar) {
 
 function monedaVending(valor) {
     return new Intl.NumberFormat("es-CR", {
-        style: "currency", currency: "CRC", maximumFractionDigits: 2
+        style: "currency", currency: "CRC", minimumFractionDigits: 2, maximumFractionDigits: 2
     }).format(Number(valor) || 0);
 }
 
